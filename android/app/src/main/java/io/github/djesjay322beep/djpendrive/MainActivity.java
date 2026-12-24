@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
     private static final int PICK = 1, CHOOSE_FILE = 2, PART = 1 << 20;
     private WebView web;
     private Uri home;
-    private String lastDrive = "";
+    private String lastPlace = "";
     private final Map<Integer, Closeable> open = new ConcurrentHashMap<>();
     private final AtomicInteger next = new AtomicInteger();
     private ValueCallback<Uri[]> chooser;
@@ -248,13 +248,14 @@ public class MainActivity extends Activity {
     private void picked(Uri tree) {
         try {
             if (!nameOf(tree).equalsIgnoreCase("Contents")) {
-                lastDrive = drive(tree);
-            } else if (!drive(tree).equals(lastDrive)) { // the songs and their list have to be on the same pendrive
+                lastPlace = place(tree);
+            } else if (!place(tree).equals(lastPlace)) { // players look for the songs next to PIONEER, on the same pendrive
                 answer("{\"error\":\"NotFoundError\"}");
                 return;
             }
             answer(new JSONObject().put("name", nameOf(tree)).put("uri", topOf(tree).toString()).toString());
         } catch (Exception e) {
+            Log.w("DjPendrive", "the chosen folder could not be used", e);
             answer("{\"error\":\"NotFoundError\"}");
         }
     }
@@ -269,9 +270,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Which drive a chosen folder is on. */
-    private static String drive(Uri tree) {
-        return tree.getAuthority() + "/" + DocumentsContract.getTreeDocumentId(tree).split(":")[0];
+    /** Where a chosen folder is: its drive and the folder around it. */
+    private static String place(Uri tree) {
+        return tree.getAuthority() + "/" + DocumentsContract.getTreeDocumentId(tree).replaceFirst("[^:/]*$", "");
     }
 
     /** The pendrive's folder chosen earlier, when that pendrive is plugged in again. */
@@ -283,7 +284,7 @@ public class MainActivity extends Activity {
             try {
                 children(topOf(tree));
                 if (nameOf(tree).equalsIgnoreCase("Contents") != contents) continue;
-                if (!contents || drive(tree).equals(lastDrive)) here.add(tree);
+                if (!contents || place(tree).equals(lastPlace)) here.add(tree);
             } catch (Exception gone) { /* not plugged in */ }
         }
         return here.size() == 1 ? here.get(0) : null;

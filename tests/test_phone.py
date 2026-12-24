@@ -45,7 +45,7 @@ def touch(node):
     return True
 
 
-def see(pattern, seconds=90, tap=False):
+def see(pattern, seconds=90, tap=False, kind=""):
     end, nodes = time.time() + seconds, []
     while time.time() < end:
         nodes = screen()
@@ -55,15 +55,15 @@ def see(pattern, seconds=90, tap=False):
                     touch(n)
             continue
         for n in nodes:
-            if any(re.fullmatch(pattern, n.get(k, ""), re.I | re.S) for k in ("text", "content-desc")):
+            if kind in n.get("resource-id", "") and any(
+                    re.fullmatch(pattern, n.get(k, ""), re.I | re.S) for k in ("text", "content-desc")):
                 if not tap or touch(n):
                     return n
         time.sleep(1)
     shot(f"problem-{time.time():.0f}")
     crash = adb("logcat", "-b", "crash", "-d", "-t", "60", check=False).decode("utf-8", "replace")
     log = adb("logcat", "-b", "main,system,events", "-d", check=False).decode("utf-8", "replace").splitlines()
-    ours = [x for x in log if re.search("djpendrive|DjPendrive|am_kill|am_proc_died|Render process", x)
-            and "AppsFilter" not in x][-70:]
+    ours = [x for x in log if re.search("DjPendrive|CONSOLE|am_kill|am_proc_died|Render process|ExternalStorage", x)][-70:]
     print("CRASHES\n" + crash + "\nABOUT THE APP\n" + "\n".join(ours))
     raise AssertionError(f"not on the screen: {pattern}\n" + "\n".join(
         sorted({n.get(k, "") for n in nodes for k in ("text", "content-desc")})))
@@ -74,11 +74,24 @@ def shot(name):
     (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", check=False))
 
 
-def make_folder(name):
+def open_drive():
+    see("Show roots", tap=True)
+    see(".*(virtual|sd card|usb).*", tap=True, kind="android:id/title")  # in the menu, not in the path on top
+
+
+def new_folder(name):
+    """As a DJ would: open the drive, make the folder, choose it."""
+    open_drive()
     see("New folder", tap=True)
     adb("shell", "input", "text", name)
     see("OK", tap=True)
     see(name)
+    time.sleep(2)
+    if not any(n.get("text") == f"Files in {name}" for n in screen()):
+        see(name, tap=True)
+    shot(f"empty-choose-{name}")
+    see("Use this folder", tap=True)
+    see("Allow", tap=True)
 
 
 @pytest.fixture
@@ -216,27 +229,15 @@ def test_empty_pendrive(song, address, tmp_path):
     adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
     see("Save to my pendrive", tap=True)
     see("Next", tap=True)
-    see("Show roots", tap=True)
-    see(".*(virtual|sd card|usb).*", tap=True)
-    make_folder("PIONEER")
-    shot("empty-3-folder")
-    if not any(n.get("text") == "Files in PIONEER" for n in screen()):
-        see("PIONEER", tap=True)
-    see("Use this folder", tap=True)
-    see("Allow", tap=True)
+    new_folder("PIONEER")
     see("OK", tap=True)  # yes, this is the empty pendrive
     see("Choose the Contents folder", tap=True)
     shot("empty-4-contents")
     see("Next", tap=True)
-    see("Show roots", tap=True)
-    see(".*(virtual|sd card|usb).*", tap=True)
-    make_folder("Contents")
-    if not any(n.get("text") == "Files in Contents" for n in screen()):
-        see("Contents", tap=True)
-    see("Use this folder", tap=True)
-    see("Allow", tap=True)
+    new_folder("Contents")
+    shot("empty-5-after")
     see("Ready to play")
-    shot("empty-5-ready")
+    shot("empty-6-ready")
 
     back = tmp_path / "back"
     back.mkdir()

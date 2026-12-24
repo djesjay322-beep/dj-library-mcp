@@ -107,7 +107,7 @@ const FILES = ["export.pdb", "exportExt.pdb", "exportLibrary.db"];
 const $ = id => document.getElementById(id);
 const direct = "showDirectoryPicker" in window;
 const folders = "webkitdirectory" in $("folder"); // iPhone: from iOS 18.4
-let action = "update", asNew = false, ready = [], emptyPlan = false, sending = false, timer = 0;
+let action = "update", asNew = false, ready = [], emptyPlan = false, sending = false, busy = false, unseen = false, timer = 0;
 
 function show(kind, head, text = "") { $("top").className = kind; $("head").textContent = head; $("text").textContent = text; $("text").hidden = !text; $("list").replaceChildren(); $("go").className = kind === "good" ? "plain" : ""; }
 function el(tag, text, parent, cls = "") { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; parent.append(e); return e; }
@@ -167,11 +167,13 @@ function home(s) {
   $("go").textContent = "Refresh my songs"; $("go").className = latest.old ? "" : "plain";
 }
 function fail(e) {
+  console.warn(`${e.name}: ${e.message}`); unseen = document.hidden;
   const kept = $("go").hidden;
   show("bad", "That did not work", e.name === "NotAllowedError" ? "The browser was not allowed to change the pendrive. Nothing was changed. Try again and tap Allow." : e.message);
   $("go").hidden = kept && !$("hand").hidden; if (!$("go").hidden) $("go").textContent = "Try again";
 }
 function finished(out, changes, undone) {
+  unseen = document.hidden;
   const notes = out.problems.map(p => `${p.playlist} was not saved: ${p.problem}`);
   if (out.players && !(out.players.older && out.players.newer)) notes.push(`This pendrive only works with ${out.players.older ? "older" : "newer"} players.`);
   if (out.elsewhere.length) notes.push(`Still waiting for ${out.elsewhere[0].label}: ${out.elsewhere.map(e => e.name).join(", ")}. This is ${out.label}.`);
@@ -232,8 +234,10 @@ async function copySongs(top, job) {
   let contents = null;
   if (inside && job.songs.some(f => f.path.startsWith("Contents/"))) {
     await step("One more folder", "Your phone needs a yes for the music folder too. On the pendrive, choose the folder named Contents. If it is not there, make it with the New folder button.", "Choose the Contents folder");
-    contents = await window.showDirectoryPicker({ id: "contents", mode: "readwrite" });
-    if (!/^contents$/i.test(contents.name)) throw new Error("That was not the Contents folder. Nothing was changed. Try again.");
+    const wrong = "That was not the right folder. Contents has to be on the same pendrive, next to PIONEER and not inside it. Nothing was changed. Try again.";
+    try { contents = await window.showDirectoryPicker({ id: "contents", mode: "readwrite" }); }
+    catch (e) { throw e.name === "NotFoundError" ? new Error(wrong) : e; }
+    if (!/^contents$/i.test(contents.name)) throw new Error(wrong);
   }
   const all = job.songs.reduce((n, f) => n + f.size, 0), folders = new Map();
   let sent = 0;
@@ -291,7 +295,7 @@ async function fetchMade(job) {
 
 async function run(getFiles, folder, label) {
   const buttons = document.querySelectorAll("button"), wasHand = !$("hand").hidden;
-  buttons.forEach(b => { b.disabled = true; });
+  buttons.forEach(b => { b.disabled = true; }); busy = true;
   let awake = null;
   try {
     awake = await navigator.wakeLock?.request("screen").catch(() => null);
@@ -315,7 +319,7 @@ async function run(getFiles, folder, label) {
       } else offer(out, made, wasHand);
     }
   } catch (e) { if (e.name === "AbortError") await refresh(); else fail(e); }
-  finally { awake?.release().catch(() => {}); asNew = false; document.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
+  finally { awake?.release().catch(() => {}); asNew = busy = false; document.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
 }
 function offer(out, made, again) {
   ready = out.job.files.map(f => new File([made[f.name]], f.name, { type: "application/octet-stream" }));
@@ -404,8 +408,11 @@ async function copy(b, text) {
 $("copylink").onclick = () => copy($("copylink"), link);
 $("copyprompt").onclick = () => copy($("copyprompt"), $("prompt").value);
 async function refresh() { try { home(await ask("state")); } catch (e) { fail(e); $("go").hidden = true; } }
-// Coming back from the AI app: show new playlists without reloading.
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !sending && $("hand").hidden && !$("go").disabled) refresh(); });
+// Coming back from the AI app: show new playlists without reloading. A result nobody has seen yet stays.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (unseen) unseen = false; else if (!sending && !busy && $("hand").hidden) refresh();
+});
 refresh();
 </script>
 </body>
