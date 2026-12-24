@@ -1,7 +1,8 @@
 """Songs that may be downloaded for free and played at a paid gig.
 
-They come from the netlabel collection of the Internet Archive, where small labels publish their own releases. Only
-releases under CC0, CC BY or CC BY-SA are offered, and the licence is read again before a song is downloaded.
+They come from two collections of the Internet Archive: netlabels, where small labels publish their own releases, and
+the albums that artists gave away on Jamendo. Only releases under CC0, CC BY or CC BY-SA are offered, and the licence is
+read again before a song is downloaded.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 SITE = "https://archive.org"
+PLACES = {"netlabels", "jamendo-albums"}
 ALLOWED = 'licenseurl:(*licenses\\/by\\/* OR *licenses\\/by-sa\\/* OR *publicdomain\\/zero*)'
 BIGGEST = 60e6
 AT_ONCE = 3
@@ -76,7 +78,7 @@ def _songs(album: str) -> dict[str, dict[str, Any]]:
     found = _ask(f"{SITE}/metadata/{album}")
     about = found.get("metadata") or {}
     licence, kinds = license_name(about.get("licenseurl")), about.get("collection") or []
-    if not licence or "netlabels" not in ([kinds] if isinstance(kinds, str) else kinds):
+    if not licence or not PLACES.intersection([kinds] if isinstance(kinds, str) else kinds):
         return {}
     out = {}
     for f in found.get("files") or []:
@@ -101,10 +103,10 @@ def search(words: str, count: int) -> list[dict[str, Any]]:
         raise ValueError("Say what kind of music to look for, such as 'house'.")
     albums: list[str] = []
     for wanted in dict.fromkeys((f'"{" ".join(terms)}"', " AND ".join(terms))):  # as a phrase, else all the words
-        query = (f"collection:netlabels AND mediatype:audio AND {ALLOWED} AND "
+        query = (f"collection:({' OR '.join(sorted(PLACES))}) AND mediatype:audio AND {ALLOWED} AND "
                  f"(subject:({wanted}) OR title:({wanted}) OR creator:({wanted}))")
         reply = _ask(f"{SITE}/advancedsearch.php?" + urlencode(
-            [("q", query), ("fl[]", "identifier"), ("sort[]", "downloads desc"), ("rows", 10), ("output", "json")]))
+            [("q", query), ("fl[]", "identifier"), ("sort[]", "downloads desc"), ("rows", 15), ("output", "json")]))
         if "response" not in reply:
             raise RuntimeError("The free music site did not understand the search. Try fewer or simpler words.")
         if albums := [str(d["identifier"]) for d in reply["response"].get("docs", [])]:
@@ -118,7 +120,9 @@ def search(words: str, count: int) -> list[dict[str, Any]]:
 
     with ThreadPoolExecutor(5) as pool:
         lists = list(pool.map(look, albums))
-    return [s for row in zip_longest(*lists) for s in row if s][:count]
+    found = [s for row in zip_longest(*lists) for s in row if s]
+    found.sort(key=lambda s: not all(t.lower() in s["title"].lower() for t in terms))  # a carol before its album
+    return found[:count]
 
 
 def fetch(ids: list[str], place: Path, take: Callable[[str, dict[str, Any], Path], Any],

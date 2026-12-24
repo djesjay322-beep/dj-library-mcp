@@ -167,12 +167,13 @@ BPM, key and energy measurements are good but not perfect. [docs/ACCURACY.md](do
 
 ## Free songs
 
-Ask for example "find me free techno". It searches the [netlabel collection](https://archive.org/details/netlabels) of the
-Internet Archive, where small labels publish their own releases, and only offers songs under CC0, CC BY or CC BY-SA. Those
-licences allow downloading and playing at paid gigs. After your yes it downloads them, checks that they are complete, and
+Ask for example "find me free techno". It searches two collections of the Internet Archive:
+[netlabels](https://archive.org/details/netlabels), where small labels publish their own releases, and
+[Jamendo albums](https://archive.org/details/jamendo-albums), which artists gave away. It only offers songs under CC0,
+CC BY or CC BY-SA. Those licences allow downloading and playing at paid gigs. After your yes it downloads them, checks that they are complete, and
 can put them on a pendrive, also an empty one.
 
-- It is mostly electronic music and hip hop. There are no chart hits and hardly any Bollywood, Punjabi or garba. Buy those.
+- It is mostly electronic music, hip hop and independent artists, also Christmas songs. There are no chart hits and hardly any Bollywood, Punjabi or garba. Buy those.
 - Name the artists when you publish a mix. `Credits.txt` in `DJ Library MCP/Free songs` has the list.
 - The licence is what the label says it is. Some venues also need their own licence for playing music in public.
 

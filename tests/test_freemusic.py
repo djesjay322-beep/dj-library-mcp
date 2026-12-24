@@ -39,7 +39,8 @@ def site(song, tmp_path, monkeypatch):
         "good-01": {"title": "Good EP", "creator": "Somebody", "licenseurl": BY, "collection": ["x", "netlabels"]},
         "nc-01": {"title": "NC", "licenseurl": BY.replace("/by/", "/by-nc/"), "collection": ["netlabels"]},
         "anyone": {"title": "Upload", "licenseurl": BY, "collection": "opensource_audio"}}
-    s = type("Site", (), {"asked": [], "starts": [], "phrases": True, "broken": False, "elsewhere": False})()
+    s = type("Site", (), {"asked": [], "starts": [], "phrases": True, "broken": False, "elsewhere": False,
+                         "releases": releases})()
 
     def urlopen(request, timeout):
         url = urlsplit(request.full_url)
@@ -107,6 +108,16 @@ def test_nothing_else_is_downloaded(site, tmp_path, monkeypatch, wrong):
     out = use("get_free_songs", ids=[wrong])
     assert not out["songs"] and list(out["not_downloaded"]) == [wrong]
     assert not any("/download/" in a for a in site.asked)
+
+
+def test_albums_from_jamendo_count_too(site):
+    site.releases["good-01"]["collection"] = ["jamendo-albums", "audio"]
+    assert len(use("find_free_songs", words="house")["songs"]) == 2
+    assert "collection:(jamendo-albums OR netlabels)" in site.asked[0].replace("+", " ")
+
+
+def test_songs_with_the_word_in_the_title_come_first(site):
+    assert [s["title"] for s in use("find_free_songs", words="two")["songs"]] == ["02 two", "One"]
 
 
 def test_broken_and_redirected_downloads(site, tmp_path, monkeypatch):

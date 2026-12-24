@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- Free songs now also come from the albums that artists gave away on Jamendo, among them many Christmas songs.
+
 ## 0.6.0
 
 - **Fill an empty pendrive from an Android phone**, without a computer: choose your songs on the page, from the phone or Google
