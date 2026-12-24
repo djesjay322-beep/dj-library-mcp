@@ -34,8 +34,8 @@ class Online:
     def http(self, method, path, key=KEY, **kw):
         return self._run(lambda c: c.request(method, f"/{key}/{path}", **kw))
 
-    def send(self, stick, files, what="update", **fields):
-        return self.http("POST", what, data={"stick": stick, **fields}, files={n: (n, b) for n, b in files.items()})
+    def send(self, files, what="update", **fields):
+        return self.http("POST", what, data=fields, files={n: (n, b) for n, b in files.items()})
 
     def call(self, name, /, **args):
         async def work(http):
@@ -77,83 +77,196 @@ def playlists(root):
             for f, lib in usbwrite._read_each(root / "PIONEER" / "rekordbox", root).items()}
 
 
-def make_playlist(online, name="Tonight", count=3):
-    refs = [t["ref"] for t in online.call("search_tracks", bpm_min=100, sort="title")["tracks"][:count]]
-    return online.call("add_playlist_to_usb", source="usb-my-stick", refs=refs, name=name)
+def refs(online, *titles):
+    found = {t["title"]: t["ref"] for t in online.call("search_tracks", bpm_min=100)["tracks"]}
+    return [found[t] for t in titles]
+
+
+def make_playlist(online, name="Tonight", *titles):
+    chosen = refs(online, *(titles or ("Dholida", "Khalasi", "Chogada")))
+    return online.call("add_playlist_to_usb", source="usb-my-stick", refs=chosen, name=name)
+
+
+def save_all(root, online):
+    """What the page does when it can write to the stick itself."""
+    out = online.send(on_stick(root)).json()
+    assert not out["problems"]
+    write(root, online, out["job"])
+    online.http("POST", f"done/{out['job']['id']}")
+    return out
+
+
+def waiting(online):
+    return [(i["change"], i["playlist"]) for i in online.call("list_libraries")["waiting_to_be_saved"]]
 
 
 def test_whole_trip(online, both_formats):
     before, old = on_stick(both_formats), playlists(both_formats)
-    assert online.call("list_libraries")["libraries"] == []
-    first = online.send("My Stick!", before).json()
-    assert (first["stick"], first["songs"], first["job"]) == ("my-stick", 7, None)
+    empty = online.call("list_libraries")
+    assert empty["libraries"] == [] and "Load my songs" in empty["tell_the_user"]
+    first = online.send(before, label="My Stick!").json()
+    assert (first["label"], first["songs"], first["job"]) == ("My Stick", 7, None)
+    assert online.call("list_libraries")["libraries"][0]["songs_loaded"] == "just now"
 
     made = make_playlist(online)
-    assert made["open_this"] == f"https://dj.example/{KEY}/" and made["on_the_stick"] is False
-    assert online.call("stick_page")["waiting"][0]["name"] == "Tonight"
-    out = online.send("my-stick", before).json()
+    assert made["open_this"] == f"https://dj.example/{KEY}/" and made["on_the_pendrive"] is False
+    assert waiting(online) == [("add", "Tonight")]
+    out = online.send(before).json()
     assert {f["name"] for f in out["job"]["files"]} == {"export.pdb", "exportLibrary.db"}
     assert on_stick(both_formats) == before
     write(both_formats, online, out["job"])
-    after = playlists(both_formats)
-    assert all(after[f] == [*old[f], ("Tonight", made["songs"])] for f in old)
+    assert playlists(both_formats) == {f: [*old[f], ("Tonight", made["songs"])] for f in old}
 
-    assert online.http("POST", f"done/{out['job']['id']}").json()["playlists"] == ["Tonight"]
-    assert online.call("stick_page")["waiting"] == []
-    assert online.call("get_playlist", playlist="Tonight")["total"] == 3
-
-    back = online.send("my-stick", on_stick(both_formats), "undo").json()
+    assert online.http("POST", f"done/{out['job']['id']}").json()["waiting"] == []
+    assert online.call("list_libraries")["libraries"][0]["made_here"] == ["Tonight"]
+    back = online.send(on_stick(both_formats), "undo").json()
     write(both_formats, online, back["job"])
     assert on_stick(both_formats) == before
+    online.http("POST", f"done/{back['job']['id']}")
+    assert online.call("list_libraries")["libraries"][0]["made_here"] == []
+
+
+def test_saved_changes_and_removals(online, both_formats):
+    old = playlists(both_formats)
+    online.send(on_stick(both_formats), label="my stick")
+    for name in ("One", "Two", "Three"):
+        make_playlist(online, name)
+    save_all(both_formats, online)
+    online.call("change_usb_playlist", source="usb-my-stick", name="two", refs=refs(online, "Chogada"),
+                new_name="Better")
+    online.call("remove_usb_playlist", source="usb-my-stick", name="One")
+    assert waiting(online) == [("change", "Better"), ("remove", "One")]
+    save_all(both_formats, online)
+    for f, lists in playlists(both_formats).items():
+        assert lists == [*old[f], ("Better", ["Chogada"]), ("Three", ["Dholida", "Khalasi", "Chogada"])]
+    # a player saves its history: undo is not possible any more, removing still is
+    online.call("remove_usb_playlist", source="usb-my-stick", name="Better")
+    online.call("remove_usb_playlist", source="usb-my-stick", name="Three")
+    save_all(both_formats, online)
+    assert playlists(both_formats) == old
+
+
+def test_waiting_changes_are_combined(online, both_formats):
+    online.send(on_stick(both_formats), label="my stick")
+    make_playlist(online, "One")
+    with pytest.raises(RuntimeError, match="already waiting"):
+        make_playlist(online, "one")
+    out = online.call("change_usb_playlist", source="usb-my-stick", name="One", refs=refs(online, "Chogada"),
+                      new_name="Uno")
+    assert out["change"] == "new playlist" and waiting(online) == [("add", "Uno")]
+    assert online.call("list_libraries")["waiting_to_be_saved"][0]["songs"][0]["ref"] == refs(online, "Chogada")[0]
+    assert "never on the pendrive" in online.call("remove_usb_playlist", source="usb-my-stick",
+                                                  name="uno")["tell_the_user"]
+    assert waiting(online) == []
+    make_playlist(online, "Two")
+    save_all(both_formats, online)
+    online.call("remove_usb_playlist", source="usb-my-stick", name="Two")
+    make_playlist(online, "two", "Khalasi")  # removed and made again: one change
+    assert waiting(online) == [("change", "two")]
+    save_all(both_formats, online)
+    assert all(p[-1] == ("two", ["Khalasi"]) for p in playlists(both_formats).values())
+    make_playlist(online, "Three")
+    change = online.http("GET", "state").json()["waiting"][0]["id"]
+    assert online.http("POST", f"cancel/{change}").json()["waiting"] == []
+
+
+def test_changed_while_saving(online, both_formats):
+    """The assistant changes the playlist after the phone fetched the files and before it reported back."""
+    online.send(on_stick(both_formats), label="my stick")
+    make_playlist(online)
+    out = online.send(on_stick(both_formats)).json()
+    online.call("change_usb_playlist", source="usb-my-stick", name="Tonight", refs=refs(online, "Laal Ghaghra"))
+    write(both_formats, online, out["job"])
+    online.http("POST", f"done/{out['job']['id']}")
+    assert waiting(online) == [("add", "Tonight")]
+    save_all(both_formats, online)
+    assert all(p[-1] == ("Tonight", ["Laal Ghaghra"]) for p in playlists(both_formats).values())
+
+
+def test_the_users_own_playlists_are_left_alone(online, both_formats):
+    online.send(on_stick(both_formats), label="my stick")
+    own = {"source": "usb-my-stick", "name": "Festivals / Garba Night"}
+    with pytest.raises(RuntimeError, match="made in rekordbox"):
+        online.call("remove_usb_playlist", **own)
+    with pytest.raises(RuntimeError, match="made in rekordbox"):
+        online.call("change_usb_playlist", refs=refs(online, "Dholida"), **own)
+    with pytest.raises(RuntimeError, match="no playlist called"):
+        online.call("remove_usb_playlist", source="usb-my-stick", name="Nope")
 
 
 def test_files_put_back_by_hand(online, both_formats):
     """Without folder access nobody reports back, so sending the files again is the check."""
-    online.send("my-stick", on_stick(both_formats))
+    online.send(on_stick(both_formats), label="my stick")
     make_playlist(online)
-    job = online.send("my-stick", on_stick(both_formats)).json()["job"]
-    again = online.send("my-stick", on_stick(both_formats)).json()  # forgot to save them: still waiting
-    assert again["arrived"] == [] and again["job"]
+    job = online.send(on_stick(both_formats)).json()["job"]
+    again = online.send(on_stick(both_formats)).json()  # forgot to save them: still waiting
+    assert again["saved"] == [] and again["job"]
     write(both_formats, online, job)
-    out = online.send("my-stick", on_stick(both_formats)).json()
-    assert (out["arrived"], out["job"]) == (["Tonight"], None)
-    assert online.http("GET", "state").json()["waiting"] == []
+    out = online.send(on_stick(both_formats)).json()
+    assert ([i["name"] for i in out["saved"]], out["job"]) == (["Tonight"], None)
+    assert waiting(online) == []
+    assert online.call("list_libraries")["libraries"][0]["made_here"] == ["Tonight"]
 
 
-def test_only_one_file_saved_by_hand(online, both_formats):
-    online.send("my-stick", on_stick(both_formats))
+@pytest.mark.parametrize("change", ["add", "change", "remove"])
+def test_heals_when_only_one_file_was_saved(online, both_formats, change):
+    online.send(on_stick(both_formats), label="my stick")
     make_playlist(online)
-    job = online.send("my-stick", on_stick(both_formats)).json()["job"]
+    if change != "add":
+        save_all(both_formats, online)
+    if change == "change":
+        online.call("change_usb_playlist", source="usb-my-stick", name="Tonight", refs=refs(online, "Chogada"),
+                    new_name="Later")
+    if change == "remove":
+        online.call("remove_usb_playlist", source="usb-my-stick", name="Tonight")
+    job = online.send(on_stick(both_formats)).json()["job"]
     write(both_formats, online, {**job, "files": job["files"][:1]})
-    out = online.send("my-stick", on_stick(both_formats)).json()
-    assert out["arrived"] == [] and "already has a playlist" in out["problems"][0]["problem"]
+    out = online.send(on_stick(both_formats)).json()
+    assert out["problems"] == [] and len(out["job"]["files"]) == 1
+    write(both_formats, online, out["job"])
+    assert online.send(on_stick(both_formats)).json()["saved"][0]["kind"] == change
+    a, b = playlists(both_formats).values()
+    assert a == b
 
 
-def test_several_playlists_and_changes_in_between(online, both_formats):
-    """rekordbox changes the stick after the assistant made its playlists: those changes have to survive."""
-    online.send("my-stick", on_stick(both_formats))
+def test_changes_in_rekordbox_survive(online, both_formats):
+    online.send(on_stick(both_formats), label="my stick")
     for name in ("One", "Two"):
         make_playlist(online, name)
     f = both_formats / "PIONEER" / "rekordbox"
     f.joinpath("export.pdb").write_bytes(usbwrite.add_to_pdb(f.joinpath("export.pdb").read_bytes(), "New", [1]))
     usbwrite.add_to_onelibrary(f / "exportLibrary.db", "New", [101])
-    out = online.send("my-stick", on_stick(both_formats)).json()
-    write(both_formats, online, out["job"])
+    save_all(both_formats, online)
     assert all([n for n, _ in p] == ["Festivals / Garba Night", "New", "One", "Two"]
                for p in playlists(both_formats).values())
 
 
-def test_remove_waiting(online, both_formats):
-    online.send("my-stick", on_stick(both_formats))
-    make_playlist(online)
-    with pytest.raises(RuntimeError, match="already waiting"):
-        make_playlist(online, "tonight")
-    assert online.call("remove_waiting_playlist", source="usb-my-stick", name="tonight")["still_waiting"] == []
-    assert online.send("my-stick", on_stick(both_formats)).json()["job"] is None
+def test_several_sticks_are_recognised(online, both_formats):
+    files = on_stick(both_formats)
+    other = {"export.pdb": files["export.pdb"].replace(b".wav", b".mp3")}
+    assert online.send(files, label="Red").json()["label"] == "Red"
+    assert online.send(other).json()["label"] == "My pendrive"
+    assert online.send(files, label="ignored").json()["label"] == "Red"
+    assert online.send(other).json()["label"] == "My pendrive"
+    assert online.send(files, new="1").json()["stick"] == "my-pendrive-2"
+    chosen = [t["ref"] for t in online.call("search_tracks", sources=["usb-red"], query="Dholida")["tracks"]]
+    with pytest.raises(RuntimeError, match="same pendrive"):
+        online.call("add_playlist_to_usb", source="usb-my-pendrive", refs=chosen, name="x")
+    online.call("add_playlist_to_usb", source="usb-red", refs=chosen, name="x")
+    assert online.send(other).json()["elsewhere"] == [{"label": "Red", "name": "x"}]
+
+
+def test_old_song_list_is_mentioned(online, both_formats, tmp_path):
+    online.send(on_stick(both_formats), label="my stick")
+    assert "note" not in online.call("list_libraries")["libraries"][0]
+    f = tmp_path / "data/sticks/my-stick/about.json"
+    f.write_text(json.dumps({**json.loads(f.read_text("utf-8")), "loaded": 1e9}), "utf-8")
+    row = online.call("list_libraries")["libraries"][0]
+    assert "days ago" in row["songs_loaded"] and "out of date" in row["note"]
 
 
 def test_planning_without_the_music(online, both_formats):
-    online.send("my-stick", on_stick(both_formats))
+    online.send(on_stick(both_formats), label="my stick")
     rows = {f"/contents/{n}.wav": [float(n), 120.0, "8A"] for n in range(1, 7)}
     r = online.http("POST", "measurements", files={"measurements": ("m.json", json.dumps(rows).encode())})
     assert r.json() == {"measurements": 6}
@@ -163,45 +276,34 @@ def test_planning_without_the_music(online, both_formats):
     assert "missing_files" not in online.call("pregig_check", source="usb-my-stick")["checks"]
 
 
-@pytest.mark.parametrize("files,fields,message", [
-    ({}, {}, "No rekordbox library"), ({"export.pdb": b"x" * 5000}, {}, "could not be read"),
-    ({"passwords.txt": b"x"}, {}, "No rekordbox library")])
-def test_bad_uploads(online, files, fields, message):
-    files = files or {"nothing": b"x"}
-    r = online.send("my-stick", files, **fields)
+@pytest.mark.parametrize("files,message", [
+    ({"nothing": b"x"}, "No rekordbox songs"), ({"export.pdb": b"x" * 5000}, "could not be read"),
+    ({"passwords.txt": b"x"}, "No rekordbox songs")])
+def test_bad_uploads(online, files, message):
+    r = online.send(files)
     assert r.status_code == 400 and message in r.json()["error"]
     assert online.http("GET", "state").json()["sticks"] == []
 
 
-def test_wrong_stick_or_missing_format(online, both_formats):
+def test_missing_file_and_impossible_undo(online, both_formats):
     files = on_stick(both_formats)
-    online.send("my-stick", files)
-    r = online.send("my-stick", {"export.pdb": files["export.pdb"]})
-    assert "exportLibrary.db is missing" in r.json()["error"]
-    other = {"export.pdb": files["export.pdb"].replace(b"/Contents/", b"/Elsewher/")}
-    online.send("second", {"export.pdb": files["export.pdb"]})
-    assert "does not look like" in online.send("second", other).json()["error"]
-    assert online.send("second", other, replace="1").status_code == 200
-    assert "name with letters" in online.send("..", files).json()["error"]
-
-
-def test_undo_refuses_when_the_stick_changed(online, both_formats):
-    online.send("my-stick", on_stick(both_formats))
-    r = online.send("my-stick", on_stick(both_formats), "undo")
+    online.send(files)
+    assert "One file is missing" in online.send({"export.pdb": files["export.pdb"]}).json()["error"]
+    r = online.send(files, "undo")
     assert r.status_code == 400 and "has changed" in r.json()["error"]
 
 
 @pytest.mark.parametrize("method,path", [
     ("GET", ""), ("GET", "state"), ("POST", "update"), ("POST", "undo"), ("POST", "done/x"), ("GET", "file/x/y"),
-    ("POST", "mcp"), ("POST", "measurements")])
+    ("POST", "mcp"), ("POST", "measurements"), ("POST", "cancel/x")])
 def test_nothing_without_the_key(online, method, path):
     assert online.http(method, path, key="wrong").status_code == 404
 
 
 def test_file_paths_stay_inside(online, both_formats):
-    online.send("my-stick", on_stick(both_formats))
+    online.send(on_stick(both_formats), label="my stick")
     make_playlist(online)
-    job = online.send("my-stick", on_stick(both_formats)).json()["job"]["id"]
+    job = online.send(on_stick(both_formats)).json()["job"]["id"]
     for path in (f"file/{job}/job.json", "file/..%2F..%2Fdata/waiting.json", f"file/{job}/..%5Cjob.json", "file/../x"):
         assert online.http("GET", path).status_code in (400, 404)
 
@@ -216,7 +318,8 @@ def test_page_and_tools(online):
         async with Client(streamable_http_client(f"http://test/{KEY}/mcp", http_client=http)) as client:
             return {t.name for t in (await client.list_tools()).tools}
 
-    assert online._run(tools) == {*web.READ_TOOLS, "add_playlist_to_usb", "remove_waiting_playlist", "stick_page"}
+    assert online._run(tools) == {
+        *web.READ_TOOLS, "list_libraries", "add_playlist_to_usb", "change_usb_playlist", "remove_usb_playlist"}
 
 
 def test_key(tmp_path, monkeypatch):

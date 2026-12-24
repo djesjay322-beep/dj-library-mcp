@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Playlists made here can be changed, renamed and removed, on the computer and online. Playlists made in rekordbox cannot.
+- New phone page: one clear next step, a plain "not on your pendrive yet" or "ready to play", help, and a link and message
+  to copy into an AI app.
+- Pendrives are recognised by their songs instead of picked from a list, and an old song list is pointed out.
+- A save that stopped half way is finished by pressing the button again.
+
 ## 0.2.0
 
 - Online version (`--web`): any AI app that supports online MCP servers can make playlists, and a private page puts them

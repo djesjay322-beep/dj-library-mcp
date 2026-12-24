@@ -4,68 +4,88 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>My DJ stick</title>
+<title>My DJ pendrive</title>
 <style nonce="__NONCE__">
-:root { --bg:#f6f6f4; --card:#fff; --text:#1c1c1a; --soft:#62625c; --line:#d9d9d3; --main:#1f5f4a; --on:#fff; --bad:#a32a1c; --good:#1f6b3a; }
-@media (prefers-color-scheme: dark) { :root { --bg:#161715; --card:#20211f; --text:#efefea; --soft:#a9a9a1; --line:#3a3b37; --main:#7fd1b2; --on:#10231c; --bad:#ff9d8f; --good:#8edca9; } }
+:root { --bg:#f6f6f4; --card:#fff; --text:#1c1c1a; --soft:#5f5f59; --line:#d9d9d3; --main:#1f5f4a; --on:#fff; --bad:#a32a1c; --warn:#8a4b00; --warnbg:#fff4e0; --good:#1f6b3a; --goodbg:#e9f6ed; }
+@media (prefers-color-scheme: dark) { :root { --bg:#161715; --card:#20211f; --text:#efefea; --soft:#a9a9a1; --line:#3a3b37; --main:#7fd1b2; --on:#10231c; --bad:#ff9d8f; --warn:#ffc46b; --warnbg:#33270f; --good:#8edca9; --goodbg:#16301f; } }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:17px/1.5 system-ui, sans-serif; }
-main { max-width:560px; margin:0 auto; padding:20px 16px 60px; }
-h1 { font-size:26px; line-height:1.2; margin:8px 0 16px; }
-h2 { font-size:18px; margin:0 0 8px; }
-section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin:0 0 14px; }
-p { margin:0 0 10px; } p:last-child { margin:0; }
+#other-way { margin:12px 0 0; }
+main { max-width:560px; margin:0 auto; padding:16px 16px 60px; }
+h1 { font-size:28px; line-height:1.2; margin:0 0 6px; } h2 { font-size:18px; margin:0 0 6px; }
+section, details { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:0 0 14px; }
+p { margin:0 0 10px; } p:last-child { margin-bottom:0; }
 .soft { color:var(--soft); font-size:15px; }
-label { display:block; font-weight:600; margin-bottom:4px; }
-select, input[type=text] { width:100%; min-height:48px; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
-input[type=text] { margin-top:8px; }
-button, .button { display:block; width:100%; min-height:52px; margin-top:12px; padding:12px; font:inherit; font-weight:600; text-align:center; text-decoration:none; border-radius:10px; border:1px solid var(--main); background:var(--main); color:var(--on); cursor:pointer; }
-button.plain, .button.plain { background:transparent; color:var(--text); border-color:var(--line); }
+#top.warn { background:var(--warnbg); border-color:var(--warn); } #top.warn h1 { color:var(--warn); }
+#top.good { background:var(--goodbg); border-color:var(--good); } #top.good h1 { color:var(--good); }
+#top.bad { border-color:var(--bad); } #top.bad h1 { color:var(--bad); }
+button, .button { display:block; width:100%; min-height:56px; margin-top:12px; padding:12px; font:inherit; font-weight:650; text-align:center; text-decoration:none; border-radius:12px; border:1px solid var(--main); background:var(--main); color:var(--on); cursor:pointer; }
+.plain { background:transparent; color:var(--text); border-color:var(--line); min-height:48px; font-weight:500; }
+.small { display:inline-block; width:auto; min-height:44px; margin:0; padding:6px 12px; font-size:15px; }
 button:disabled { opacity:.5; cursor:default; }
 :focus-visible { outline:3px solid var(--main); outline-offset:2px; }
-ul, ol { margin:0 0 10px; padding-left:22px; } li { margin:4px 0; overflow-wrap:anywhere; }
-#status { white-space:pre-line; } #status.bad { border-color:var(--bad); color:var(--bad); } #status.good { border-color:var(--good); color:var(--good); }
-[hidden] { display:none !important; }
+ul { list-style:none; margin:0; padding:0; } ol { margin:0 0 10px; padding-left:22px; } ol li { margin:6px 0; }
+#list li { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:8px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+summary { font-weight:650; cursor:pointer; min-height:28px; } details[open] summary { margin-bottom:10px; } details h2 { margin-top:16px; }
+textarea { width:100%; height:150px; font:14px/1.45 system-ui, sans-serif; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
+#text { white-space:pre-line; } [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <main>
-<h1>My DJ stick</h1>
-
-<section aria-labelledby="w">
-  <h2 id="w">Playlists waiting</h2>
-  <div id="waiting"><p class="soft">Loading…</p></div>
+<section id="top" role="status" aria-live="polite">
+  <h1 id="head">Loading…</h1>
+  <p id="text"></p>
+  <ul id="list"></ul>
+  <button id="go" hidden></button>
+  <p class="soft" id="how" hidden></p>
 </section>
 
-<section>
-  <label for="stick">Which stick is plugged in?</label>
-  <select id="stick"></select>
-  <input type="text" id="newname" maxlength="30" aria-label="Name for the new stick" placeholder="Name it, e.g. my stick" hidden>
-  <button id="go">Update my stick</button>
-  <p class="soft" id="how"></p>
-  <input type="file" id="files" multiple hidden>
-</section>
-
-<section id="status" role="status" aria-live="polite" hidden></section>
-
-<section id="manual" hidden>
-  <h2>Put these files on the stick</h2>
+<section id="hand" hidden>
+  <h2>Now put it on the pendrive</h2>
   <ol>
-    <li>Save each file into the <b>PIONEER</b>, then <b>rekordbox</b> folder on the stick. Choose <b>Replace</b> when asked, and keep the names exactly the same.</li>
-    <li>Then press <b>Check my stick</b> and choose the files from the stick again.</li>
+    <li>Tap <b>Save files</b>, then <b>Save to Files</b>.</li>
+    <li>Open your pendrive, then <b>PIONEER</b>, then <b>rekordbox</b>. Save there and choose <b>Replace</b>.</li>
+    <li>Come back and tap <b>Check my pendrive</b>.</li>
   </ol>
-  <button id="share" hidden>Save to the stick</button>
-  <div id="links"></div>
-  <button id="check" class="plain">Check my stick</button>
+  <button id="share" hidden>Save files</button>
+  <details id="other-way"><summary>Save files not working?</summary><p class="soft">Download each file, then move it to the same folder on the pendrive.</p><div id="links"></div></details>
+  <button id="check" class="plain">Check my pendrive</button>
+  <p class="soft">Do not use the pendrive until the check says it is ready.</p>
 </section>
 
-<section>
-  <h2>More</h2>
-  <button id="undo" class="plain">Undo the last update</button>
-  <button id="energy" class="plain">Add energy measurements</button>
-  <p class="soft">Energy measurements come from the computer that has your music.</p>
-  <input type="file" id="energyfile" accept=".json,application/json" hidden>
-</section>
+<details id="connect">
+  <summary>Connect your AI app</summary>
+  <p>Do this once. In your AI app, open the settings, find <b>Connectors</b> or <b>MCP servers</b>, add a new one and paste this link. No sign-in is needed.</p>
+  <button class="plain" id="copylink">Copy link for the AI app</button>
+  <p></p>
+  <p>Then start a chat and send this message:</p>
+  <textarea id="prompt" readonly aria-label="Message for your AI app"></textarea>
+  <button class="plain" id="copyprompt">Copy message</button>
+  <p class="soft">The link is private, like a password. Only use it in apps you trust.</p>
+</details>
+
+<details>
+  <summary>Help</summary>
+  <h2>What can I ask?</h2>
+  <p>"Make a 1 hour Bollywood set that starts slow." "Add two more songs to Friday Night." "Remove the test playlist." "Which popular garba songs am I missing?"</p>
+  <h2>How do I add new songs?</h2>
+  <p>Add them to the pendrive with rekordbox on a computer, because players need the beats and waveforms it makes. Then plug the pendrive in here and press the button, so your AI can see them.</p>
+  <h2>Where is my playlist on the player?</h2>
+  <p>Plug in the pendrive, open <b>Playlists</b> and choose its name. It works on Pioneer DJ and AlphaTheta players that read rekordbox pendrives. A controller that needs a laptop shows it in rekordbox, under Devices.</p>
+  <h2>Can this spoil my pendrive?</h2>
+  <p>Your music and the playlists you made in rekordbox are never changed. Everything is checked before and after saving. Still, take a second pendrive to a gig.</p>
+</details>
+
+<details>
+  <summary>More</summary>
+  <button id="undo" class="plain">Undo the last save</button>
+  <button id="other" class="plain">Add another pendrive</button>
+  <button id="energy" class="plain">Add song energy from my computer</button>
+  <p class="soft">Song energy helps the AI build sets that rise and fall. The file is made on the computer that has your music.</p>
+</details>
+<input type="file" id="files" multiple hidden aria-label="Pendrive files">
+<input type="file" id="energyfile" accept=".json,application/json" hidden aria-label="Song energy file">
 </main>
 
 <script nonce="__NONCE__">
@@ -73,44 +93,68 @@ ul, ol { margin:0 0 10px; padding-left:22px; } li { margin:4px 0; overflow-wrap:
 const FILES = ["export.pdb", "exportExt.pdb", "exportLibrary.db"];
 const $ = id => document.getElementById(id);
 const direct = "showDirectoryPicker" in window;
-let action = "update", ready = [];
+let action = "update", asNew = false, ready = [];
 
-function say(text, kind = "") {
-  $("status").hidden = !text; $("status").textContent = text; $("status").className = kind;
-}
+function show(kind, head, text = "") { $("top").className = kind; $("head").textContent = head; $("text").textContent = text; $("text").hidden = !text; $("list").replaceChildren(); $("go").className = kind === "good" ? "plain" : ""; }
+function el(tag, text, parent, cls = "") { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; parent.append(e); return e; }
+const songs = n => n === 1 ? "1 song" : `${n} songs`;
+const words = c => c.kind === "remove" ? `Remove ${c.name}` : c.kind === "change" ? `Change ${c.was === c.name ? c.name : `${c.was} to ${c.name}`} (${songs(c.songs)})` : `${c.name} (${songs(c.songs)})`;
 async function ask(url, body) {
-  const r = await fetch(url, body ? { method: "POST", body } : {});
+  let r;
+  try { r = await fetch(url, body ? { method: "POST", body } : {}); } catch { throw new Error("No internet connection. Nothing was changed."); }
   const out = await r.json().catch(() => ({ error: "The server did not answer properly. Nothing was changed." }));
-  if (!r.ok) throw new Error(out.error || "The server refused. Nothing was changed.");
+  if (!r.ok) throw new Error(out.error || "That did not work. Nothing was changed.");
   return out;
 }
 async function sha(bytes) {
   const d = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
-function el(tag, text, parent) { const e = document.createElement(tag); e.textContent = text; parent.append(e); return e; }
 
-async function refresh() {
-  const s = await ask("state");
-  const box = $("waiting"); box.replaceChildren();
-  if (!s.waiting.length) el("p", s.sticks.length ? "Nothing is waiting. Ask your assistant for a playlist." :
-    "Plug in your stick and press the button below once. Your assistant can then see your songs.", box).className = "soft";
-  else { const ul = el("ul", "", box); for (const w of s.waiting) el("li", `${w.name} (${w.songs.length} songs) for ${w.stick}`, ul); }
-  const now = $("stick").value; $("stick").replaceChildren();
-  for (const k of s.sticks) $("stick").add(new Option(k.name, k.name));
-  $("stick").add(new Option("A new stick", ""));
-  const want = [now, s.waiting[0]?.stick].find(v => v && s.sticks.some(k => k.name === v));
-  if (want) $("stick").value = want;
-  $("newname").hidden = $("stick").value !== "";
+// The one screen: what is true now, and the one next step.
+function home(s) {
+  $("hand").hidden = true; $("go").hidden = false; $("how").hidden = false;
+  $("how").textContent = direct ? "Choose the pendrive itself when asked, then tap Allow." :
+    "Choose every file whose name starts with export, in PIONEER, then rekordbox, on the pendrive.";
+  if (!s.sticks.length) {
+    show("", "Plug in your pendrive", "Load your songs once, so your AI can see them. No music is copied, only the song list.");
+    $("go").textContent = "Load my songs"; return;
+  }
+  const latest = s.sticks[0];
+  if (s.waiting.length) {
+    const names = [...new Set(s.waiting.map(w => w.label))];
+    show("warn", "Not on your pendrive yet", `Plug in ${s.sticks.length > 1 ? names.join(" and ") : "your pendrive"}, then press the button.`);
+    for (const w of s.waiting) {
+      const li = el("li", "", $("list")); el("span", words(w) + (names.length > 1 ? `, for ${w.label}` : ""), li);
+      const b = el("button", "Cancel", li, "plain small"); b.setAttribute("aria-label", `Cancel: ${words(w)}`);
+      b.onclick = async () => { b.disabled = true; try { home(await ask(`cancel/${w.id}`, new FormData())); } catch (e) { fail(e); } };
+    }
+    $("go").textContent = "Save to my pendrive"; return;
+  }
+  show("", "Nothing to save", `Ask your AI for a playlist, then come back here.\n\n${latest.label}: ${latest.songs} songs, loaded ${latest.ago}.` +
+    (latest.old ? "\nAdded songs since then? Press the button so your AI can see them." : ""));
+  $("go").textContent = "Refresh my songs"; $("go").className = latest.old ? "" : "plain";
 }
-$("stick").onchange = () => { $("newname").hidden = $("stick").value !== ""; };
-function stickName() {
-  const n = $("stick").value || $("newname").value.trim();
-  if (!n) { $("newname").focus(); throw new Error("Give the new stick a name first."); }
-  return n;
+function fail(e) {
+  const kept = $("go").hidden;
+  show("bad", "That did not work", e.name === "NotAllowedError" ? "The browser was not allowed to change the pendrive. Nothing was changed. Try again and tap Allow." : e.message);
+  $("go").hidden = kept && !$("hand").hidden; if (!$("go").hidden) $("go").textContent = "Try again";
+}
+function finished(out, changes, undone) {
+  const notes = out.problems.map(p => `${p.playlist} was not saved: ${p.problem}`);
+  if (out.players && !(out.players.older && out.players.newer)) notes.push(`This pendrive only works with ${out.players.older ? "older" : "newer"} players.`);
+  if (out.elsewhere.length) notes.push(`Still waiting for ${out.elsewhere[0].label}: ${out.elsewhere.map(e => e.name).join(", ")}. This is ${out.label}.`);
+  const eject = "Eject the pendrive before you unplug it.";
+  if (undone) show("good", "Undone", `Your pendrive is back to how it was before the last save.\n${eject}`);
+  else if (changes.some(c => c.kind !== "remove")) show("good", "Ready to play", `Saved and checked: ${changes.map(words).join(", ")}.\n${eject}\nOn the player, open Playlists.`);
+  else if (changes.length) show("good", "Saved", `${changes.map(words).join(", ")}. Done.\n${eject}`);
+  else if (notes.length) show("bad", "Not saved", "");
+  else { show("good", "Your songs are loaded", `${out.label}: ${out.songs} songs and ${out.playlists} playlists. Now ask your AI for a playlist.`); $("connect").open = !localStorage.connected; }
+  if (notes.length) { $("text").textContent += ($("text").textContent ? "\n\n" : "") + notes.join("\n"); $("text").hidden = false; }
+  $("go").textContent = notes.length && !changes.length ? "Try again" : "Refresh my songs"; $("go").hidden = false; $("how").hidden = true; $("hand").hidden = true;
 }
 
-// The folder on the stick, whichever level was chosen.
+// Reading and writing the pendrive.
 async function libraryFolder(dir) {
   for (const way of [["PIONEER", "rekordbox"], ["rekordbox"], []]) {
     try {
@@ -120,12 +164,12 @@ async function libraryFolder(dir) {
       }
     } catch (e) { if (e.name !== "NotFoundError" && e.name !== "TypeMismatchError") throw e; }
   }
-  throw new Error("No rekordbox library was found there. Choose the stick itself.");
+  throw new Error("No rekordbox songs were found there. Choose the pendrive itself. It has to be exported from rekordbox first.");
 }
+const BUSY = "The pendrive has unfinished changes. Close rekordbox, eject the pendrive there, then try again.";
 async function readFolder(d) {
   const out = {};
-  for await (const n of d.keys())
-    if (n.endsWith("-wal") || n.endsWith("-journal")) throw new Error("The stick has unfinished changes. Close rekordbox, eject the stick there, then try again.");
+  for await (const n of d.keys()) if (n.endsWith("-wal") || n.endsWith("-journal")) throw new Error(BUSY);
   for (const n of FILES) {
     try { out[n] = await (await (await d.getFileHandle(n)).getFile()).arrayBuffer(); }
     catch (e) { if (e.name !== "NotFoundError") throw e; }
@@ -135,32 +179,19 @@ async function readFolder(d) {
 async function put(d, name, bytes) {
   const w = await (await d.getFileHandle(name)).createWritable();
   try { await w.write(bytes); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
-  if (await sha(await (await (await d.getFileHandle(name)).getFile()).arrayBuffer()) !== await sha(bytes)) throw new Error(`${name} was not stored correctly`);
+  if (await sha(await (await (await d.getFileHandle(name)).getFile()).arrayBuffer()) !== await sha(bytes)) throw new Error("a file was not stored correctly");
 }
 async function writeFolder(d, had, job, made) {
   for (const f of job.files) {
     const now = await (await (await d.getFileHandle(f.name)).getFile()).arrayBuffer();
-    if (await sha(now) !== f.before) throw new Error("The stick changed while this was running. Nothing was written. Try again.");
+    if (await sha(now) !== f.before) throw new Error("The pendrive changed while this was running. Nothing was saved. Try again.");
   }
   try { for (const f of job.files) await put(d, f.name, made[f.name]); }
   catch (e) {
     try { for (const f of job.files) await put(d, f.name, had[f.name]); }
-    catch { throw new Error(`Writing failed (${e.message}) and the stick could not be put back. Do not use this stick for a gig. Plug it in again and press "Update my stick", or export to it again with rekordbox.`); }
-    throw new Error(`Writing failed (${e.message}). The stick was put back as it was.`);
+    catch { throw new Error("The pendrive stopped answering while saving. Do not use it for a gig yet. Plug it in again and press the button to finish."); }
+    throw new Error(`Saving failed (${e.message}). Your pendrive is exactly as it was before.`);
   }
-}
-
-function send(files) {
-  const form = new FormData();
-  form.append("stick", stickName());
-  for (const [n, bytes] of Object.entries(files)) form.append(n, new Blob([bytes]), n);
-  return ask(action, form);
-}
-function notes(out) {
-  const lines = out.problems.map(p => `"${p.playlist}" was not added: ${p.problem}`);
-  if (out.players && !(out.players.older && out.players.newer))
-    lines.push(`This stick only has a library for ${out.players.older ? "older" : "newer"} players.`);
-  return lines.length ? "\n\n" + lines.join("\n") : "";
 }
 async function fetchMade(job) {
   const made = {};
@@ -172,80 +203,85 @@ async function fetchMade(job) {
   }
   return made;
 }
-function finished(out, names) {
-  if (out.job?.kind === "undo") return say(`Done. Taken off the stick: ${names.join(", ")}.\nEject the stick before you unplug it.`, "good");
-  if (names.length) return say(`Done. On the stick and checked: ${names.join(", ")}.\nEject the stick before you unplug it.` + notes(out), "good");
-  say(`The library of "${out.stick}" is up to date: ${out.songs} songs, ${out.playlists} playlists.` + notes(out), out.problems.length ? "bad" : "good");
-}
 
-async function run(getFiles, folder) {
-  const buttons = document.querySelectorAll("button");
+async function run(getFiles, folder, label) {
+  const buttons = document.querySelectorAll("button"), wasHand = !$("hand").hidden;
   buttons.forEach(b => { b.disabled = true; });
-  $("manual").hidden = true;
   try {
-    say("Reading the stick…");
     const had = await getFiles();
-    say("Adding and checking…");
-    const out = await send(had);
-    if (!out.job) finished(out, out.arrived || []);
+    show("", "Working…", "Keep the pendrive plugged in.");
+    const form = new FormData(); form.append("label", label()); if (asNew) form.append("new", "1");
+    for (const [n, bytes] of Object.entries(had)) form.append(n, new Blob([bytes]), n);
+    const out = await ask(action, form);
+    if (!out.job) finished(out, out.saved, false);
     else {
       const made = await fetchMade(out.job);
-      const names = out.job.playlists.map(p => p.name);
       if (folder()) {
-        say("Writing to the stick. Do not unplug it…");
+        show("", "Saving…", "Do not unplug the pendrive.");
         await writeFolder(folder(), had, out.job, made);
         await ask(`done/${out.job.id}`, new FormData());
-        finished(out, names);
-      } else offer(out, made);
+        finished(out, [...out.saved, ...out.job.changes], out.job.kind === "undo");
+      } else offer(out, made, wasHand);
     }
-    const known = out.stick; await refresh(); $("stick").value = known; $("newname").hidden = true;
-  } catch (e) {
-    if (e.name === "AbortError") say(""); else say(e.name === "NotAllowedError" ? "This browser was not allowed to change the stick. Nothing was changed." : e.message, "bad");
-  } finally { buttons.forEach(b => { b.disabled = false; }); }
+  } catch (e) { if (e.name === "AbortError") await refresh(); else fail(e); }
+  finally { asNew = false; document.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
 }
-function offer(out, made) {
+function offer(out, made, again) {
   ready = out.job.files.map(f => new File([made[f.name]], f.name, { type: "application/octet-stream" }));
   const box = $("links"); box.replaceChildren();
-  for (const f of out.job.files) {
-    const a = el("a", `Download ${f.name}`, box); a.className = "button plain"; a.href = `file/${out.job.id}/${f.name}`; a.download = f.name;
-  }
-  $("share").hidden = !(navigator.canShare && navigator.canShare({ files: ready }));
-  $("manual").hidden = false;
-  say((out.job.kind === "undo" ? "The earlier files are ready" : "The new files are ready") + ". They are not on the stick yet." + notes(out));
+  for (const f of out.job.files) { const a = el("a", `Download ${f.name}`, box, "button plain"); a.href = `file/${out.job.id}/${f.name}`; a.download = f.name; }
+  const can = navigator.canShare && navigator.canShare({ files: ready });
+  $("share").hidden = !can; $("other-way").open = !can; $("hand").hidden = false; $("go").hidden = true; $("how").hidden = true;
+  show("warn", again ? "Still not on your pendrive" : "Almost done", (again ? "The files on the pendrive are not the new ones yet. Save them again and choose Replace.\n" : "Your phone cannot save to the pendrive by itself, so there is one more step.\n") + out.job.changes.map(words).join(", "));
 }
 
 async function start(what) {
   action = what;
-  try { stickName(); } catch (e) { return say(e.message, "bad"); }
   if (!direct) return $("files").click();
-  let d;
-  await run(async () => { d = await libraryFolder(await window.showDirectoryPicker({ id: "stick", mode: "readwrite" })); return readFolder(d); }, () => d);
+  let d, name = "";
+  await run(async () => { const top = await window.showDirectoryPicker({ id: "stick", mode: "readwrite" }); name = top.name; d = await libraryFolder(top); return readFolder(d); },
+    () => d, () => name.length < 3 || /^(pioneer|rekordbox)$/i.test(name) ? "" : name);
 }
-$("go").onclick = () => start("update");
-$("undo").onclick = () => { if (confirm("Take the last added playlists off this stick again?")) start("undo"); };
+$("go").onclick = () => { asNew = false; start("update"); };
+$("other").onclick = () => { asNew = true; start("update"); };
+$("undo").onclick = () => { if (confirm("Put the pendrive back to how it was before the last save?")) start("undo"); };
 $("check").onclick = () => { action = "update"; $("files").click(); };
 $("files").onchange = async () => {
   const chosen = [...$("files").files];
   await run(async () => {
     const out = {};
-    if (chosen.some(f => /-(wal|journal)$/.test(f.name))) throw new Error("The stick has unfinished changes. Close rekordbox, eject the stick there, then try again.");
+    if (chosen.some(f => /-(wal|journal)$/.test(f.name))) throw new Error(BUSY);
     for (const f of chosen) if (FILES.includes(f.name)) out[f.name] = await f.arrayBuffer();
-    if (!Object.keys(out).length) throw new Error("Choose export.pdb and exportLibrary.db from PIONEER, then rekordbox, on the stick.");
+    if (!Object.keys(out).length) throw new Error("Those are not the right files. On the pendrive, open PIONEER, then rekordbox, and choose every file whose name starts with export.");
     return out;
-  }, () => null);
+  }, () => null, () => "");
   $("files").value = "";
 };
-$("share").onclick = () => navigator.share({ files: ready }).catch(e => { if (e.name !== "AbortError") say("Saving that way did not work. Use the download buttons.", "bad"); });
+$("share").onclick = () => navigator.share({ files: ready }).catch(e => { if (e.name !== "AbortError") $("text").textContent = "Saving that way did not work. Use the download buttons instead."; });
 $("energy").onclick = () => $("energyfile").click();
 $("energyfile").onchange = async () => {
   const f = $("energyfile").files[0]; if (!f) return;
   const form = new FormData(); form.append("measurements", f);
-  try { say(`Added energy for ${(await ask("measurements", form)).measurements} songs.`, "good"); } catch (e) { say(e.message, "bad"); }
+  try { show("good", "Song energy added", `For ${(await ask("measurements", form)).measurements} songs.`); } catch (e) { fail(e); }
   $("energyfile").value = "";
 };
-$("how").textContent = direct ? "Choose the stick itself when asked, then allow changes." :
-  "Choose all the files called export… from PIONEER, then rekordbox, on the stick.";
-refresh().catch(e => say(e.message, "bad"));
+
+const link = new URL("mcp", location.href).href;
+$("prompt").value = `You are my DJ assistant. Use my DJ pendrive connector (${link}). The link is private, so never share it. If you are not connected to it, tell me how to add it in this app and do not pretend.
+
+Start by checking which pendrives and playlists I have. When I ask for a playlist, only use songs that are on my pendrive, show me the list with BPM and key, get it ready, and give me the link to save it. It is not on my pendrive until I press "Save to my pendrive" there, so never say it is done before that. If good songs are missing, list them separately. Use short, simple words.
+
+First, ask me what gig I am playing.`;
+async function copy(b, text) {
+  try { await navigator.clipboard.writeText(text); localStorage.connected = "1"; const was = b.textContent; b.textContent = "Copied"; setTimeout(() => { b.textContent = was; }, 2000); }
+  catch { $("prompt").focus(); $("prompt").select(); }
+}
+$("copylink").onclick = () => copy($("copylink"), link);
+$("copyprompt").onclick = () => copy($("copyprompt"), $("prompt").value);
+async function refresh() { try { home(await ask("state")); } catch (e) { fail(e); $("go").hidden = true; } }
+// Coming back from the AI app: show new playlists without reloading.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("hand").hidden && !$("go").disabled) refresh(); });
+refresh();
 </script>
 </body>
 </html>

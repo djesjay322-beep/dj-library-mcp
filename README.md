@@ -13,10 +13,21 @@ plain music folders, and helps you get ready for a gig:
 It works with Claude Code, Claude Desktop and any other app that supports the
 [Model Context Protocol](https://modelcontextprotocol.io).
 
+## How it works, in short
+
+1. Plug in your rekordbox pendrive.
+2. Tell your AI what you are playing. It builds a playlist from the songs on the pendrive and shows it to you.
+3. It saves the playlist. Eject the pendrive, plug it into the player, open **Playlists**, and play.
+
+Want to do it from your phone? See the [online version](#online-version-for-phones-and-any-ai-app).
+
+**Good to know:** it works with songs you already have. New songs have to be added to the pendrive with rekordbox on a
+computer, because players need the beats and waveforms rekordbox makes. It can tell you which songs you are missing.
+
 ## Your library is safe
 
-- **One thing can change a library: adding a playlist to a rekordbox USB stick**, and undoing that. It only adds. Your
-  music, tags, cues and existing playlists stay as they are. See [below](#putting-a-playlist-on-a-usb-stick).
+- **It can only add playlists to a rekordbox USB stick, and change or remove the ones it added.** Your music, tags, cues and the
+  playlists you made in rekordbox stay as they are. See [below](#putting-a-playlist-on-a-usb-stick).
 - Nothing else edits, moves or deletes music, playlists, cues or tags.
 - For reading, DJ databases are copied to a temporary folder, so the originals are not locked.
 - Exported sets are saved as **new** files in their own folder, `DJ Library MCP` in your home folder. Existing files are
@@ -112,7 +123,9 @@ arguments. The server has to run on the computer the stick is plugged into.
 | `build_set` | Puts songs in order by key, tempo and energy |
 | `check_new_files` | Checks new downloads for duplicates, BPM, key and energy |
 | `add_playlist_to_usb` | Puts a new playlist on a rekordbox USB stick |
-| `undo_usb_playlist` | Takes that playlist off again |
+| `change_usb_playlist` | Adds or drops songs, reorders or renames a playlist made that way |
+| `remove_usb_playlist` | Removes a playlist made that way |
+| `undo_usb_playlist` | Takes back the latest change |
 | `export_playlist` | Saves a set as M3U8, rekordbox XML, Serato crate or CSV |
 | `export_buy_list` | Saves missing songs with store search links |
 | `beatport_search` | Optional, see below |
@@ -136,6 +149,7 @@ There is nothing to do in rekordbox.
 - The new files are built and checked on your computer, then read back from the stick. If a check fails, the stick is put
   back as it was. If the stick has a layout the tool does not know, it refuses to write.
 - **This is new and has not been confirmed on a real player yet.** Try it at home before a gig, and keep a second stick.
+- You can change or remove these playlists later, just by asking. Playlists made in rekordbox are left alone.
 - If you later export to the stick from rekordbox, check that the playlist is still there.
 - Engine DJ sticks are read only. Use `export_playlist` for those.
 
@@ -144,14 +158,17 @@ There is nothing to do in rekordbox.
 `dj-library-mcp --web` runs the server on the internet instead of next to the stick. It keeps a copy of the stick's
 library files (a few MB, no music), so your assistant can plan sets while the stick is in your pocket.
 
-1. Open your private page with the stick plugged into the phone or computer, and press **Update my stick** once.
-2. Ask your assistant for a playlist, in any app that can add an online MCP server.
-3. Plug the stick in, open the page again and press **Update my stick**. The playlist is added, checked, and written.
+1. Open your private page with the pendrive plugged into the phone or computer, and press **Load my songs** once.
+2. The page has a link and a message to copy into your AI app. Ask it for a playlist.
+3. Open the page again with the pendrive plugged in and press **Save to my pendrive**. Wait for **Ready to play**.
 
-Where the browser can open folders (Chrome and Edge on computers, and recent Chrome on Android), the page writes the
-files itself, reads them back, and puts the old ones back if anything fails. Elsewhere, such as on an iPhone, you choose
-the library files, save the new ones over them, and choose them again so the page can check them.
-**This has not been tested on a real phone yet.** Whether a phone can write to a stick depends on the phone.
+Changing, renaming and removing playlists works the same way. The page recognises each pendrive by its songs, and always
+says whether anything is not saved yet.
+
+Where the browser can open folders (Chrome and Edge on computers, and recent Chrome on Android), the page writes to the
+pendrive itself, reads everything back, and puts the old files back if anything fails. Elsewhere, such as on an iPhone,
+you save two files onto the pendrive yourself, and the page checks them.
+**This has not been tested on a real phone yet.** Whether a phone can write to a pendrive depends on the phone.
 
 - The songs must already be on the stick. Tools that need the music itself, such as measuring energy, are not there. Run
   `dj-library-mcp --save-measurements measurements.json` on the computer with the music, then add that file on the page.

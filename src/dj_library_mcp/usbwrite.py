@@ -1,8 +1,8 @@
-"""Adds a playlist to a rekordbox USB stick, so that it shows up when the stick is plugged into a player.
+"""Adds a playlist to a rekordbox USB stick, and changes or removes one that was added here.
 
 This is the only part of the project that writes to a DJ library, so it is deliberately strict:
 
-* only new entries are added; no existing playlist, track or history entry is touched
+* tracks, history and playlists made in rekordbox are never touched, only playlists made by this tool
 * both library formats on the stick are updated, for older and newer players
 * the stick's databases are backed up to the computer first, and restore() puts them back
 * the new files are built and checked on the computer before anything on the stick changes
@@ -18,6 +18,7 @@ import re
 import shutil
 import struct
 import tempfile
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -93,6 +94,42 @@ class _PdbWriter:
         for row in rows:
             self._append_one(table, row + b"\0" * (-len(row) % 4))
 
+    def delete(self, table: int, gone: Callable[[int], bool]) -> int:
+        """Mark rows as deleted the way rekordbox does: the bytes stay, the row is no longer listed as present."""
+        pointer, total = self._pointer(table), 0
+        page, last, seen = self.u32(pointer + 8), self.u32(pointer + 12), set()
+        while page not in seen and (page + 1) * self.size <= len(self.d):
+            seen.add(page)
+            b = page * self.size
+            if not self.d[b + 0x1B] & 0x40:
+                packed = int.from_bytes(self.d[b + 0x18 : b + 0x1B], "little")
+                count, end, hits = packed & 0x1FFF, b + self.size, []
+                for r in range(count):
+                    group = end - (r // 16) * 0x24
+                    if self.u16(group - 4) >> r % 16 & 1 and gone(b + _HEAD + self.u16(group - 6 - 2 * (r % 16))):
+                        hits.append(r)
+                if hits:
+                    if packed >> 13 < len(hits):
+                        raise CannotWrite("The stick's playlist table does not add up, so it is safer not to edit it.")
+                    for g in range((count + 15) // 16):
+                        self.put16(end - g * 0x24 - 2, 0)
+                    for r in hits:
+                        group, bit = end - (r // 16) * 0x24, 1 << r % 16
+                        self.put16(group - 4, self.u16(group - 4) & ~bit)
+                        self.put16(group - 2, self.u16(group - 2) | bit)
+                    self.d[b + 0x18 : b + 0x1B] = ((packed >> 13) - len(hits) << 13 | count).to_bytes(3, "little")
+                    self.d[b + 0x1B] |= 0x10
+                    self.put16(b + 0x20, len(hits))
+                    self.put16(b + 0x22, hits[0])
+                    sequence = self.u32(0x14)
+                    self.put32(b + 0x10, sequence)
+                    self.put32(0x14, sequence + 1)
+                    total += len(hits)
+            if page == last:
+                break
+            page = self.u32(b + 12)
+        return total
+
     def _append_one(self, table: int, row: bytes) -> None:
         """One row is one transaction, which is how rekordbox itself adds playlist entries."""
         pointer = self._pointer(table)
@@ -148,21 +185,37 @@ class _PdbWriter:
         return b
 
 
-def add_to_pdb(data: bytes, name: str, track_ids: list[int]) -> bytes:
+def edit_pdb(data: bytes, name: str, track_ids: list[int] | None, old: str = "") -> bytes:
+    """Add playlist `name`, or put it in the place of playlist `old`, or with no track_ids only remove `old`."""
     w = _PdbWriter(data)
     tree = w.all_rows(_TREE, 5)  # parent, ?, sort order, id, is folder
     ids = [r[3] for r in tree] + [r[2] for r in w.all_rows(_ENTRIES, 3)]
     live = [w.reader.u32(o + 8) for o in w.reader.rows(_TREE) if w.reader.u32(o) == 0]
     new_id = max(ids, default=0) + 1
-    w.append(_TREE, [struct.pack("<5I", 0, 0, max(live, default=-1) + 1, new_id, 0) + _device_string(name)])
+    order = max(live, default=-1) + 1
+    if old:
+        found = [o for o in w.reader.rows(_TREE) if not w.reader.u32(o) and not w.reader.u32(o + 16)
+                 and w.reader.text(o + 20) == old]
+        if len(found) != 1:
+            raise CannotWrite(f"The stick has {len(found)} playlists called '{old}', so nothing was changed.")
+        old_id, order = w.reader.u32(found[0] + 12), w.reader.u32(found[0] + 8)
+        w.delete(_TREE, lambda o: o == found[0])
+        w.delete(_ENTRIES, lambda o: w.u32(o + 8) == old_id)
+    if track_ids is None:
+        return bytes(w.d)
+    w.append(_TREE, [struct.pack("<5I", 0, 0, order, new_id, 0) + _device_string(name)])
     w.append(_ENTRIES, [struct.pack("<3I", n, t, new_id) for n, t in enumerate(track_ids, 1)])
     return bytes(w.d)
+
+
+def add_to_pdb(data: bytes, name: str, track_ids: list[int]) -> bytes:
+    return edit_pdb(data, name, track_ids)
 
 
 # --- exportLibrary.db (OneLibrary, newer players) ----------------------------------------------
 
 
-def add_to_onelibrary(db: Path, name: str, track_ids: list[int]) -> None:
+def edit_onelibrary(db: Path, name: str, track_ids: list[int] | None, old: str = "") -> None:
     """Edits the file at `db`, which has to be a copy on the computer."""
     from pyrekordbox.onelibrary.database import BLOB
     from pyrekordbox.utils import deobfuscate
@@ -178,19 +231,36 @@ def add_to_onelibrary(db: Path, name: str, track_ids: list[int]) -> None:
         } or con.execute("SELECT count(*) FROM sqlite_master WHERE type='trigger'").fetchone()[0]:
             raise CannotWrite("This stick uses a newer OneLibrary version that this tool does not know yet.")
         with con:
+            place = None
+            if old:
+                found = con.execute("SELECT playlist_id, sequenceNo, name FROM playlist WHERE playlist_id_parent=0 AND "
+                                    "attribute=0").fetchall()
+                found = [r for r in found if (r[2] or "").strip() == old]
+                if len(found) != 1:
+                    raise CannotWrite(f"The stick has {len(found)} playlists called '{old}', so nothing was changed.")
+                place = found[0]
+                con.execute("DELETE FROM playlist WHERE playlist_id=?", place[:1])
+                con.execute("DELETE FROM playlist_content WHERE playlist_id=?", place[:1])
             new_id = con.execute("SELECT max(COALESCE((SELECT max(playlist_id) FROM playlist),0),"
                                  "COALESCE((SELECT max(playlist_id) FROM playlist_content),0))+1").fetchone()[0]
             order = con.execute(
                 "SELECT COALESCE(max(sequenceNo),-1)+1 FROM playlist WHERE playlist_id_parent=0").fetchone()[0]
-            con.execute("INSERT INTO playlist VALUES (?,?,?,NULL,0,0)", (new_id, order, name))
-            con.executemany("INSERT INTO playlist_content VALUES (?,?,?)",
-                            [(new_id, t, n) for n, t in enumerate(track_ids, 1)])
+            if place:
+                new_id, order = place[:2]
+            if track_ids is not None:
+                con.execute("INSERT INTO playlist VALUES (?,?,?,NULL,0,0)", (new_id, order, name))
+                con.executemany("INSERT INTO playlist_content VALUES (?,?,?)",
+                                [(new_id, t, n) for n, t in enumerate(track_ids, 1)])
         if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise CannotWrite("The updated OneLibrary did not pass its integrity check.")
     finally:
         con.close()
     if any(db.with_name(db.name + s).exists() for s in ("-wal", "-journal")):
         raise CannotWrite("The updated OneLibrary was not completely saved.")
+
+
+def add_to_onelibrary(db: Path, name: str, track_ids: list[int]) -> None:
+    edit_onelibrary(db, name, track_ids)
 
 
 # --- putting it together -----------------------------------------------------------------------
@@ -243,11 +313,18 @@ def _read_each(folder: Path, root: Path) -> dict[str, Library]:
     return out
 
 
-def _verify(before: dict[str, Library], after: dict[str, Library], name: str, wanted: dict[str, list[str]]) -> None:
+def _verify(before: dict[str, Library], after: dict[str, Library], name: str,
+            wanted: dict[str, list[str]] | None, old_name: str = "") -> None:
     for file, old in before.items():
         tracks, playlists, history = _view(old)
         new = _view(after[file])
-        if new[0] != tracks or new[2] != history or new[1] != [*playlists, (name, wanted[file])]:
+        ours = [(name, wanted[file])] if wanted is not None else []
+        if old_name:
+            at = [n for n, _ in playlists].index(old_name)
+            playlists[at : at + 1] = ours
+        else:
+            playlists += ours
+        if new[0] != tracks or new[2] != history or new[1] != playlists:
             raise CannotWrite(f"The check of the new {file} failed.")
 
 
@@ -262,7 +339,7 @@ def clean_name(name: str) -> str:
     return name
 
 
-def find_ids(before: dict[str, Library], tracks: list[Track], name: str) -> dict[str, list[str]]:
+def find_ids(before: dict[str, Library], tracks: list[Track], name: str, old: str = "") -> dict[str, list[str]]:
     """The ids of these tracks in each format, or a refusal when the playlist cannot be added to all of them."""
     if not 1 <= len(tracks) <= MAX_TRACKS:
         raise CannotWrite(f"A playlist needs 1 to {MAX_TRACKS} tracks.")
@@ -270,7 +347,7 @@ def find_ids(before: dict[str, Library], tracks: list[Track], name: str) -> dict
         raise CannotWrite("This drive has no rekordbox library. Export something to it from rekordbox first.")
     wanted: dict[str, list[str]] = {}
     for file, lib in before.items():
-        if any(p.path.casefold() == name.casefold() for p in lib.playlists):
+        if any(p.path.casefold() == name.casefold() and p.path != old for p in lib.playlists):
             raise CannotWrite(f"The stick already has a playlist called '{name}'. Choose another name.")
         by_path = {t.path.casefold(): i for i, t in lib.tracks.items()}
         absent = [t.title for t in tracks if t.path.casefold() not in by_path]
@@ -282,29 +359,62 @@ def find_ids(before: dict[str, Library], tracks: list[Track], name: str) -> dict
     return wanted
 
 
-def edit_copies(work: Path, root: Path, before: dict[str, Library], name: str, wanted: dict[str, list[str]]) -> None:
-    """Adds the playlist to the library files in `work`, which have to be copies, and checks the result."""
+def edit_copies(work: Path, root: Path, before: dict[str, Library], name: str, wanted: dict[str, list[str]] | None,
+                old: str = "") -> None:
+    """Adds, changes (`old` becomes `name`) or removes (no `wanted`) a playlist in the library files in `work`, which
+    have to be copies, and checks the result. Only the formats in `before` are edited."""
+    ids = {f: [int(i) for i in wanted[f]] if wanted is not None else None for f in before}
     if "export.pdb" in before:
-        data = add_to_pdb((work / "export.pdb").read_bytes(), name, [int(i) for i in wanted["export.pdb"]])
+        data = edit_pdb((work / "export.pdb").read_bytes(), name, ids["export.pdb"], old)
         (work / "export.pdb").write_bytes(data)
     if "exportLibrary.db" in before:
-        add_to_onelibrary(work / "exportLibrary.db", name, [int(i) for i in wanted["exportLibrary.db"]])
-    _verify(before, _read_each(work, root), name, wanted)
+        edit_onelibrary(work / "exportLibrary.db", name, ids["exportLibrary.db"], old)
+    _verify(before, _read_each(work, root), name, wanted, old)
+
+
+def _made_here(name: str) -> bool:
+    for f in backups_dir().glob("*/backup.json"):
+        m = json.loads(f.read_text("utf-8"))
+        if m["playlist"].casefold() == name.casefold() and m.get("kind") != "remove":
+            return True
+    return False
 
 
 def add_playlist(root: Path, tracks: list[Track], name: str) -> dict[str, object]:
+    return _edit(root, "add", clean_name(name), tracks)
+
+
+def change_playlist(root: Path, name: str, tracks: list[Track], new_name: str = "") -> dict[str, object]:
+    """New songs, a new order or a new name for a playlist that was added here."""
+    return _edit(root, "change", clean_name(new_name or name), tracks, name.strip())
+
+
+def remove_playlist(root: Path, name: str) -> dict[str, object]:
+    return _edit(root, "remove", name.strip(), None, name.strip())
+
+
+def _edit(root: Path, kind: str, name: str, tracks: list[Track] | None, old: str = "") -> dict[str, object]:
     folder = root / "PIONEER" / "rekordbox"
-    name = clean_name(name)
     _check_ready(folder)
     start = _hashes(folder)
     before = _read_each(folder, root)
-    wanted = find_ids(before, tracks, name)
-    gone = [t.title for t in tracks if not playable(t)]
+    if old:
+        real = {p.path for lib in before.values() for p in lib.playlists if p.path.casefold() == old.casefold()}
+        if not real:
+            raise CannotWrite(f"There is no playlist called '{old}' on the stick.")
+        if len(real) > 1 or not _made_here(old):
+            raise CannotWrite(f"'{old}' was not made with this tool, so it is left alone. Change it in rekordbox.")
+        old = real.pop()
+        name = old if kind == "remove" or name.casefold() == old.casefold() else name
+        # A playlist may be in one format only, for example after rekordbox updated just that one.
+        before = {f: lib for f, lib in before.items() if any(p.path == old for p in lib.playlists)}
+    wanted = find_ids(before, tracks, name, old) if tracks is not None else None
+    gone = [t.title for t in tracks or [] if not playable(t)]
     if gone:
         raise CannotWrite(f"These music files are missing from the stick: {', '.join(gone[:10])}.")
 
     label = re.sub(r"[^A-Za-z0-9]+", "", str(root))[-20:] or "usb"
-    backup = backups_dir() / f"{datetime.now():%Y-%m-%d %H%M%S} {label}"
+    backup = backups_dir() / f"{datetime.now():%Y-%m-%d %H%M%S-%f} {label}"
     backup.mkdir(parents=True)
     for n in start:
         shutil.copyfile(folder / n, backup / n)
@@ -315,13 +425,13 @@ def add_playlist(root: Path, tracks: list[Track], name: str) -> dict[str, object
         work = Path(tmp)
         for n in before:
             shutil.copyfile(backup / n, work / n)
-        edit_copies(work, root, before, name, wanted)
+        edit_copies(work, root, before, name, wanted, old)
         if shutil.disk_usage(root).free < 4 * sum((work / n).stat().st_size for n in before):
             raise CannotWrite("The stick is almost full, so it is not safe to write to it.")
         if _hashes(folder) != start:
             raise CannotWrite("Something else changed the stick just now. Try again.")
 
-        manifest = {"stick": str(root), "playlist": name, "tracks": len(tracks), "before": start,
+        manifest = {"stick": str(root), "kind": kind, "playlist": name, "tracks": len(tracks or []), "before": start,
                     "after": start | {n: _sha(work / n) for n in before}}
         (backup / "backup.json").write_text(json.dumps(manifest, indent=2), "utf-8")
         try:
@@ -329,15 +439,15 @@ def add_playlist(root: Path, tracks: list[Track], name: str) -> dict[str, object
                 _put(work / n, folder / n)
             if _hashes(folder) != manifest["after"]:
                 raise OSError("the files on the stick are not what was written")
-            _verify(before, _read_each(folder, root), name, wanted)
+            _verify(before, _read_each(folder, root), name, wanted, old)
         except Exception as e:
             _put_back(backup, folder, start)
             raise CannotWrite(f"Writing failed ({e}). The stick was put back as it was.") from e
     return {
-        "playlist": name, "tracks": len(tracks), "stick": str(root),
+        "playlist": name, "tracks": len(tracks or []), "stick": str(root),
         "written_for": [{"export.pdb": "older players (Device Library)",
                          "exportLibrary.db": "newer players (OneLibrary)"}[n] for n in before],
-        "checked": "Read back from the stick: the new playlist is right and everything else is unchanged.",
+        "checked": "Read back from the stick: this playlist is right and everything else is unchanged.",
         "backup": str(backup),
     }
 
@@ -351,7 +461,7 @@ def _put_back(backup: Path, folder: Path, hashes: dict[str, str]) -> None:
 
 
 def restore(root: Path, name: str = "", force: bool = False) -> dict[str, object]:
-    """Undo the latest add_playlist() on this stick, or the one that added playlist `name`."""
+    """Undo the latest edit on this stick, or the latest one of playlist `name`."""
     folder = root / "PIONEER" / "rekordbox"
     _check_ready(folder)
     now = _hashes(folder)
@@ -375,4 +485,5 @@ def restore(root: Path, name: str = "", force: bool = False) -> dict[str, object
     if set(now) - set(manifest["before"]):
         raise CannotWrite("The stick has a library format that the backup does not have, so nothing was restored.")
     _put_back(backup, folder, manifest["before"])
-    return {"restored": str(root), "removed_playlist": manifest["playlist"], "from_backup": str(backup)}
+    what = {"add": "removed_playlist"}.get(manifest.get("kind", "add"), "put_back_playlist")
+    return {"restored": str(root), what: manifest["playlist"], "from_backup": str(backup)}

@@ -45,8 +45,8 @@ def test_tools_are_safe():
     assert len(tools) >= 16
     for t in tools:
         assert t.description
-        assert t.annotations.destructive_hint is (t.name == "undo_usb_playlist")
-        writes = t.name.startswith("export_") or t.name in ("add_playlist_to_usb", "undo_usb_playlist")
+        assert t.annotations.destructive_hint is t.name.endswith("_usb_playlist")
+        writes = t.name.startswith("export_") or t.name.endswith(("_to_usb", "_usb_playlist"))
         assert t.annotations.read_only_hint is (not writes)
 
 
@@ -85,7 +85,12 @@ def test_playlist_on_a_stick(call, both_formats, monkeypatch):
     refs = [t["ref"] for t in call("build_set", minutes=10, gig="garba", minutes_per_song=2.5)["set"]]
     assert call("add_playlist_to_usb", source="usb-1", refs=refs, name="Tonight")["tracks"] == 4
     assert [t["ref"] for t in call("get_playlist", playlist="Tonight")["tracks"]] == refs
-    assert call("undo_usb_playlist", source="usb-1")["removed_playlist"] == "Tonight"
+    call("change_usb_playlist", source="usb-1", name="tonight", refs=refs[:2], new_name="Later")
+    assert [t["ref"] for t in call("get_playlist", playlist="Later")["tracks"]] == refs[:2]
+    call("remove_usb_playlist", source="usb-1", name="Later")
+    assert len(call("list_playlists")) == 1
+    for what in ("put_back_playlist", "put_back_playlist", "removed_playlist"):
+        assert what in call("undo_usb_playlist", source="usb-1")
     assert len(call("list_playlists")) == 1
     assert fingerprint(both_formats / "Contents") == before
 
