@@ -80,14 +80,20 @@ def _xml(value: object) -> str:
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", str(value))
 
 
-def serato_crate(tracks: list[Track]) -> bytes:
+def serato_crate(tracks: list[Track], root: Path | None = None) -> bytes:
+    """Paths are relative to the disk. Without its root, the disk is guessed from each path."""
     def chunk(tag: str, body: bytes) -> bytes:
         return tag.encode("latin1") + struct.pack(">I", len(body)) + body
 
     out = chunk("vrsn", "1.0/Serato ScratchLive Crate".encode("utf-16-be"))
     for t in tracks:
         p = PureWindowsPath(t.path)
-        path = p.relative_to(p.anchor).as_posix() if p.drive else re.sub(r"^/Volumes/[^/]+", "", t.path).lstrip("/")
+        if root:
+            path = Path(t.path).relative_to(root).as_posix()
+        elif p.drive:
+            path = p.relative_to(p.anchor).as_posix()
+        else:
+            path = re.sub(r"^/Volumes/[^/]+", "", t.path).lstrip("/")
         out += chunk("otrk", chunk("ptrk", path.encode("utf-16-be")))
     return out
 

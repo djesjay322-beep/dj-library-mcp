@@ -156,7 +156,7 @@ def add_playlist(lib: Library, tracks: list[Track], name: str) -> dict[str, obje
             raise CannotWrite(f"There already is a crate called '{name}'.")
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / target.name
-            work.write_bytes(export.serato_crate(tracks))
+            work.write_bytes(export.serato_crate(tracks, serato.drive_root(place)))
             target.parent.mkdir(exist_ok=True)
             _put(work, target)
         old_sha = None

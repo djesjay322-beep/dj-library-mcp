@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: adding a playlist to a Serato library failed on Linux and in some places on a Mac. Nothing was damaged.
+
 ## 0.5.0
 
 - A Windows program, `DJ-Pendrive.exe`: double click it, no Python or PowerShell. It finds rekordbox and pendrives, connects

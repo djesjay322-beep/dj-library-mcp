@@ -36,7 +36,7 @@ def _date(raw: bytes) -> str:
     return datetime.fromtimestamp(struct.unpack(">I", raw)[0], UTC).strftime("%Y-%m-%d")
 
 
-def _drive_root(folder: Path) -> Path:
+def drive_root(folder: Path) -> Path:
     """Serato stores paths without the drive, relative to the root of the disk the folder is on."""
     if folder.drive:
         return Path(folder.anchor)
@@ -45,7 +45,7 @@ def _drive_root(folder: Path) -> Path:
 
 def read(folder: Path, source: str) -> Library:
     lib = Library(source, "Serato DJ", str(folder))
-    root = _drive_root(folder)
+    root = drive_root(folder)
     ids: dict[str, str] = {}
 
     def full(p: str) -> str:
