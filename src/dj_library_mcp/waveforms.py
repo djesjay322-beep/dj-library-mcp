@@ -24,8 +24,10 @@ def _decode(path: str) -> np.ndarray:
     import soundfile
 
     try:
-        y, rate = soundfile.read(path, dtype="float32", always_2d=True)
-        y = y.mean(axis=1)
+        with soundfile.SoundFile(path) as f:  # in parts, because a whole song in stereo needs a lot of memory
+            rate = f.samplerate
+            parts = [b.mean(axis=1) for b in f.blocks(1 << 20, dtype="float32", always_2d=True)]
+        y = np.concatenate(parts) if parts else np.zeros(0, np.float32)
     except (soundfile.LibsndfileError, OSError):
         if not shutil.which("ffmpeg"):
             raise ValueError(f"{Path(path).name} cannot be opened without ffmpeg.") from None

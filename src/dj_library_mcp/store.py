@@ -134,6 +134,11 @@ def discover() -> list[Found]:
     if os.environ.get("DJ_LIBRARY_STICKS"):  # the online version keeps a copy of each stick's library here
         for d in sorted(Path(os.environ["DJ_LIBRARY_STICKS"]).glob("*/")):
             found += detect(d, d.name)
+        from . import uploads
+
+        songs = Path(os.environ["DJ_LIBRARY_STICKS"]).parent / "songs"
+        if (songs / "index.json").exists():
+            found.append(Found(uploads.SOURCE, uploads.read, songs, (songs / "index.json",)))
     unique: dict[tuple, Found] = {}
     for f in found:
         unique.setdefault((f.read, str(f.path).lower()), f)

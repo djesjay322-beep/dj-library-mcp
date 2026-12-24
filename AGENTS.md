@@ -59,8 +59,19 @@ space. Never share it, never delete or move their files, and only store music th
 For anything else, `export_playlist` makes a file to import. One playlist does not fit every app, so ask which one.
 
 **Only a phone:** `add_playlist_to_usb` prepares the playlist, and the DJ opens the private link, or the Android app, with
-the pendrive plugged in and presses **Save to my pendrive**. It is not saved before that. It works with songs that are
-already on the pendrive. **An empty pendrive cannot be filled from a phone yet**: use a computer for that.
+the pendrive plugged in and presses **Save to my pendrive**. It is not saved before that.
+
+**Empty pendrive and only an Android phone** (or any computer without installing anything):
+
+1. The pendrive has to be formatted as FAT32. Formatting erases it, so only the DJ does that.
+2. The DJ opens the private link, presses **Choose songs**, and picks songs they own, from the phone or from Google Drive.
+   You do not need access to their Drive for this.
+3. Wait until `list_libraries` says the songs are ready. Build the set from `my-songs` and show it.
+4. After a yes, call `add_playlist_to_usb` with source `new`.
+5. The DJ plugs in the pendrive, opens the link or the Android app again and presses **Save to my pendrive**. On Android they
+   choose two folders on the pendrive, `PIONEER` and `Contents`, and make them there if they are missing.
+
+An iPhone cannot do this. It can only save playlists of songs that are already on the pendrive.
 
 ## 6. Be honest
 

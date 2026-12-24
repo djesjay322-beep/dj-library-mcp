@@ -74,6 +74,13 @@ def shot(name):
     (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", check=False))
 
 
+def make_folder(name):
+    see("New folder", tap=True)
+    adb("shell", "input", "text", name)
+    see("OK", tap=True)
+    see(name)
+
+
 @pytest.fixture
 def address(tmp_path):
     env = os.environ | {"DJ_LIBRARY_KEY": KEY, "DJ_LIBRARY_DATA": str(tmp_path / "data"),
@@ -172,3 +179,73 @@ def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
         mine = [p for p in lib.playlists if p.path == "From the phone"]
         assert len(mine) == 1 and [t.title for t in lib.tracks_of(mine[0])] == songs
         assert any("Garba Night" in p.path for p in lib.playlists)
+
+
+def test_empty_pendrive(song, address, tmp_path):
+    """Songs from the phone, a playlist from the assistant, and an empty drive: no computer anywhere."""
+    top = plug_in()
+    adb("install", "-r", APK)
+    adb("shell", "pm", "clear", APP)
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+    adb("push", str(song(tmp_path / "phonesong.wav", bpm=120)), "/sdcard/Download/")
+    for n, bpm in enumerate((100, 126), 1):  # the others arrive as if chosen earlier
+        data = song(tmp_path / f"earlier {n}.wav", bpm=bpm).read_bytes()
+        urllib.request.urlopen(urllib.request.Request(f"{address}songs?name=earlier{n}.wav", data), timeout=60)
+
+    adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "-a", "android.intent.action.SEND", "-t", "text/plain",
+        "--es", "android.intent.extra.TEXT", address)
+    see("Open", tap=True)
+    see("Choose (more )?songs", tap=True)
+    see("Show roots", tap=True)
+    see("Downloads", tap=True)
+    shot("empty-1-songs")
+    see("phonesong.*", tap=True)
+    see("3 songs ready.*")
+    shot("empty-2-ready")
+
+    async def plan():
+        async with Client(address + "mcp") as c:
+            found = (await c.call_tool("search_tracks", {"sources": ["my-songs"]})).structured_content["tracks"]
+            r = await c.call_tool("add_playlist_to_usb", {
+                "source": "new", "refs": [t["ref"] for t in found], "name": "Opening night"})
+            assert not r.is_error, r.content
+            return [t["title"] for t in found]
+    songs = anyio.run(plan)
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(2)
+    adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
+    see("Save to my pendrive", tap=True)
+    see("Next", tap=True)
+    see("Show roots", tap=True)
+    see(".*(virtual|sd card|usb).*", tap=True)
+    make_folder("PIONEER")
+    shot("empty-3-folder")
+    if not any(n.get("text") == "Files in PIONEER" for n in screen()):
+        see("PIONEER", tap=True)
+    see("Use this folder", tap=True)
+    see("Allow", tap=True)
+    see("OK", tap=True)  # yes, this is the empty pendrive
+    see("Choose the Contents folder", tap=True)
+    shot("empty-4-contents")
+    see("Next", tap=True)
+    see("Show roots", tap=True)
+    see(".*(virtual|sd card|usb).*", tap=True)
+    make_folder("Contents")
+    if not any(n.get("text") == "Files in Contents" for n in screen()):
+        see("Contents", tap=True)
+    see("Use this folder", tap=True)
+    see("Allow", tap=True)
+    see("Ready to play")
+    shot("empty-5-ready")
+
+    back = tmp_path / "back"
+    back.mkdir()
+    adb("shell", "sync")
+    adb("pull", top + "/PIONEER", str(back))
+    adb("pull", top + "/Contents", str(back))
+    for lib in usbwrite._read_each(back / "PIONEER" / "rekordbox", back).values():
+        assert [(p.path, [t.title for t in lib.tracks_of(p)]) for p in lib.playlists] == [("Opening night", songs)]
+        for t in lib.tracks.values():
+            assert os.path.getsize(t.path) > 1_000_000 and os.path.isfile(t.analysis)
+    first = (back / "Contents").rglob("phonesong.wav")
+    assert next(first).read_bytes() == (tmp_path / "phonesong.wav").read_bytes()

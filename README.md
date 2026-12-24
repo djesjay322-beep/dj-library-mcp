@@ -217,7 +217,11 @@ that: you choose the pendrive's folder, save the new files there with **Save fil
 **This has not been tested on a real phone yet.** Whether a phone can write to a pendrive depends on the phone. See
 [how to try it](docs/PLAYERS.md#try-it-on-a-phone).
 
-- The songs must already be on the stick. Tools that need the music itself, such as measuring energy, are not there. Run
+- **Empty pendrive or new songs:** press **Choose songs** on the page and pick songs you own, from the phone or Google Drive.
+  The server makes their beats and waveforms, your AI makes the playlist, and **Save to my pendrive** copies everything. This
+  works on Android and computers, not on an iPhone. The pendrive has to be FAT32. A song can be up to 15 minutes long.
+- Added songs stay on your server until you press **Remove my songs from the server**.
+- For songs that came from rekordbox, energy is not measured online. Run
   `dj-library-mcp --save-measurements measurements.json` on the computer with the music, then add that file on the page.
 - One server is for one person. The private key in the address is the only lock, so treat the address like a password.
   Assistants you connect can see it. To change it, set a new `DJ_LIBRARY_KEY` and restart.
@@ -232,6 +236,7 @@ the private links. On other hosts, use the `Dockerfile` with a permanent disk at
 | `DJ_LIBRARY_URL` | The public address, e.g. `https://dj.example.com`, used in the links |
 | `DJ_LIBRARY_KEY` | The private key, at least 32 letters and numbers. Left out, one is made and shown at the start |
 | `DJ_LIBRARY_DATA` | Where library copies are kept. Default: `DJ Library MCP/online` in your home folder |
+| `DJ_LIBRARY_SONGS_GB` | Room for added songs, default 5. The server always keeps 3 GB of its disk free |
 | `PORT` | Default 8765 |
 
 The page is then `https://<address>/<key>/`, and AI apps use `https://<address>/<key>/mcp` with no sign-in.

@@ -16,6 +16,7 @@ import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -37,6 +38,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -45,19 +47,26 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Shows the DJ's private page, and lets that page, and only that page, use the pendrive the DJ chose. */
 public class MainActivity extends Activity {
-    private static final int PICK = 1, CHOOSE_FILE = 2, LIMIT = 64 << 20;
+    private static final int PICK = 1, CHOOSE_FILE = 2, PART = 1 << 20;
     private WebView web;
     private Uri home;
+    private String lastDrive = "";
+    private final Map<Integer, Closeable> open = new ConcurrentHashMap<>();
+    private final AtomicInteger next = new AtomicInteger();
     private ValueCallback<Uri[]> chooser;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // copying songs takes a while
         if (!useShared(getIntent())) {
             String link = getPreferences(MODE_PRIVATE).getString("link", "");
             if (link.isEmpty()) askForLink(""); else open(Uri.parse(link));
@@ -139,8 +148,12 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> done, FileChooserParams params) {
                 if (chooser != null) chooser.onReceiveValue(null);
                 chooser = done;
+                Intent ask = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) { // songs, also from Google Drive
+                    ask.setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
                 try {
-                    startActivityForResult(params.createIntent(), CHOOSE_FILE);
+                    startActivityForResult(ask, CHOOSE_FILE);
                 } catch (ActivityNotFoundException e) {
                     chooser = null;
                     return false;
@@ -201,7 +214,6 @@ public class MainActivity extends Activity {
         byte[] part = new byte[1 << 16];
         for (int n; (n = in.read(part)) > 0; ) {
             out.write(part, 0, n);
-            if (out.size() > LIMIT) throw new IOException("The file is too large.");
         }
         return out.toByteArray();
     }
@@ -210,7 +222,15 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == CHOOSE_FILE && chooser != null) {
-            chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            List<Uri> files = new ArrayList<>();
+            if (result == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    for (int i = 0; i < data.getClipData().getItemCount(); i++) files.add(data.getClipData().getItemAt(i).getUri());
+                } else if (data.getData() != null) {
+                    files.add(data.getData());
+                }
+            }
+            chooser.onReceiveValue(files.isEmpty() ? null : files.toArray(new Uri[0]));
             chooser = null;
         } else if (request == PICK) {
             Uri tree = result == RESULT_OK && data != null ? data.getData() : null;
@@ -227,25 +247,43 @@ public class MainActivity extends Activity {
 
     private void picked(Uri tree) {
         try {
-            Uri top = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-            String name = "";
-            try (Cursor c = getContentResolver().query(top, new String[] {Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
-                if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+            if (!nameOf(tree).equalsIgnoreCase("Contents")) {
+                lastDrive = drive(tree);
+            } else if (!drive(tree).equals(lastDrive)) { // the songs and their list have to be on the same pendrive
+                answer("{\"error\":\"NotFoundError\"}");
+                return;
             }
-            answer(new JSONObject().put("name", name).put("uri", top.toString()).toString());
+            answer(new JSONObject().put("name", nameOf(tree)).put("uri", topOf(tree).toString()).toString());
         } catch (Exception e) {
             answer("{\"error\":\"NotFoundError\"}");
         }
     }
 
-    /** The pendrive chosen earlier, when it is plugged in again. */
-    private Uri remembered() {
+    private static Uri topOf(Uri tree) {
+        return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    }
+
+    private String nameOf(Uri tree) {
+        try (Cursor c = getContentResolver().query(topOf(tree), new String[] {Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            return c != null && c.moveToFirst() && c.getString(0) != null ? c.getString(0) : "";
+        }
+    }
+
+    /** Which drive a chosen folder is on. */
+    private static String drive(Uri tree) {
+        return tree.getAuthority() + "/" + DocumentsContract.getTreeDocumentId(tree).split(":")[0];
+    }
+
+    /** The pendrive's folder chosen earlier, when that pendrive is plugged in again. */
+    private Uri remembered(boolean contents) {
         List<Uri> here = new ArrayList<>();
         for (UriPermission p : getContentResolver().getPersistedUriPermissions()) {
-            if (!p.isWritePermission() || !DocumentsContract.isTreeUri(p.getUri())) continue;
-            Uri top = DocumentsContract.buildDocumentUriUsingTree(p.getUri(), DocumentsContract.getTreeDocumentId(p.getUri()));
+            Uri tree = p.getUri();
+            if (!p.isWritePermission() || !DocumentsContract.isTreeUri(tree)) continue;
             try {
-                if (!children(top).isEmpty()) here.add(p.getUri());
+                children(topOf(tree));
+                if (nameOf(tree).equalsIgnoreCase("Contents") != contents) continue;
+                if (!contents || drive(tree).equals(lastDrive)) here.add(tree);
             } catch (Exception gone) { /* not plugged in */ }
         }
         return here.size() == 1 ? here.get(0) : null;
@@ -296,15 +334,16 @@ public class MainActivity extends Activity {
     /** What the page can do. Android itself refuses every place the DJ did not choose. */
     private final class Phone {
         @JavascriptInterface
-        public void pick() {
+        public void pick(boolean contents) {
             runOnUiThread(() -> {
-                Uri known = remembered();
+                Uri known = remembered(contents);
                 if (known != null) { picked(known); return; }
                 // Android can refuse the top of a drive, so ask for the folder inside it.
                 new AlertDialog.Builder(MainActivity.this)
-                    .setTitle("Choose your pendrive")
-                    .setMessage("On the next screen:\n\n1. Open the menu (\u2630) and tap your pendrive.\n"
-                        + "2. Tap the PIONEER folder.\n3. Tap \"Use this folder\", then \"Allow\".")
+                    .setTitle(contents ? "Choose the Contents folder" : "Choose your pendrive")
+                    .setMessage("On the next screen:\n\n1. Open the menu (\u2630) and tap your pendrive.\n2. Tap the "
+                        + (contents ? "Contents" : "PIONEER") + " folder. If it is not there, make it with the new folder button.\n"
+                        + "3. Tap \"Use this folder\", then \"Allow\".")
                     .setPositiveButton("Next", (d, w) -> choose())
                     .setOnCancelListener(d -> answer("{\"error\":\"AbortError\"}"))
                     .show();
@@ -349,28 +388,56 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String read(String file) {
+        public String openRead(String file) {
+            return reply(() -> keep(getContentResolver().openInputStream(Uri.parse(file))));
+        }
+
+        @JavascriptInterface
+        public String readPart(int id) {
             return reply(() -> {
-                try (InputStream in = getContentResolver().openInputStream(Uri.parse(file))) {
-                    if (in == null) throw new IOException("Could not open the file.");
-                    return Base64.encodeToString(all(in), Base64.NO_WRAP);
-                }
+                InputStream in = (InputStream) open.get(id);
+                byte[] part = new byte[PART];
+                int size = 0;
+                for (int n; size < PART && (n = in.read(part, size, PART - size)) > 0; ) size += n;
+                return Base64.encodeToString(part, 0, size, Base64.NO_WRAP);
             });
         }
 
         @JavascriptInterface
-        public String write(String file, String text) {
+        public String openWrite(String file) {
+            return reply(() -> keep(getContentResolver().openFileDescriptor(Uri.parse(file), "rwt")));
+        }
+
+        @JavascriptInterface
+        public String writePart(int id, String text) {
             return reply(() -> {
-                byte[] bytes = Base64.decode(text, Base64.NO_WRAP);
-                try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(Uri.parse(file), "rwt")) {
-                    if (fd == null) throw new IOException("Could not open the file.");
-                    FileOutputStream out = new FileOutputStream(fd.getFileDescriptor());
-                    out.write(bytes);
-                    out.flush();
-                    fd.getFileDescriptor().sync(); // really on the pendrive before the page says so
+                ParcelFileDescriptor fd = (ParcelFileDescriptor) open.get(id);
+                new FileOutputStream(fd.getFileDescriptor()).write(Base64.decode(text, Base64.NO_WRAP));
+                return true;
+            });
+        }
+
+        @JavascriptInterface
+        public String close(int id) {
+            return reply(() -> {
+                try (Closeable c = open.remove(id)) {
+                    // Really on the pendrive before the page says so.
+                    if (c instanceof ParcelFileDescriptor) ((ParcelFileDescriptor) c).getFileDescriptor().sync();
                 }
                 return true;
             });
+        }
+
+        @JavascriptInterface
+        public String remove(String file) {
+            return reply(() -> DocumentsContract.deleteDocument(getContentResolver(), Uri.parse(file)));
+        }
+
+        private int keep(Closeable c) throws IOException {
+            if (c == null) throw new IOException("Could not open the file.");
+            int id = next.incrementAndGet();
+            open.put(id, c);
+            return id;
         }
     }
 
