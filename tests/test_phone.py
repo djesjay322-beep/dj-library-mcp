@@ -78,8 +78,16 @@ def shot(name):
 
 
 def open_drive():
-    see("Show roots", tap=True)
-    see(".*(virtual|sd card|usb).*", tap=True, kind="android:id/title")  # in the menu, not in the path on top
+    """In Android's own chooser. A slow phone can miss a tap while its menu slides in, so look, and tap again."""
+    for _ in range(4):
+        see("Show roots", tap=True)
+        shot("drives")
+        see(".*(virtual|sd card|usb).*", tap=True, kind="android:id/title")  # in the menu, not in the path on top
+        for _ in range(5):
+            if any(re.fullmatch("Files (in|on) .*(virtual|sd card|usb).*", n.get("text", ""), re.I) for n in screen()):
+                return
+            time.sleep(1)
+    raise AssertionError("Android's chooser does not open the drive")
 
 
 def new_folder(name):
@@ -174,9 +182,7 @@ def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
     if place == "folder":
         see("MYSTICK", tap=True)
     else:
-        see("Show roots", tap=True)
-        shot(f"{place}-2-drives")
-        see(".*(virtual|sd card|usb).*", tap=True)
+        open_drive()
         see("PIONEER", tap=True)
     shot(f"{place}-2-choose")
     see("Use this folder", tap=True)
