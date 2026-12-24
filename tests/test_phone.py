@@ -48,7 +48,7 @@ def see(pattern, seconds=60, tap=False):
                     time.sleep(1.5)
                 return n
         time.sleep(1)
-    shot("problem")
+    shot(f"problem-{time.time():.0f}")
     raise AssertionError(f"not on the screen: {pattern}\n" + "\n".join(
         sorted({n.get(k, "") for n in nodes for k in ("text", "content-desc")})))
 
@@ -88,28 +88,51 @@ def assistant(address, name):
     return anyio.run(go)
 
 
-def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path):
+def plug_in():
+    """A removable drive inside the virtual phone, formatted as FAT like a pendrive."""
+    adb("root")
+    adb("wait-for-device")
+    adb("shell", "sm", "set-virtual-disk", "true")
+    for _ in range(30):
+        disks = adb("shell", "sm", "list-disks").decode().split()
+        if disks:
+            break
+        time.sleep(1)
+    adb("shell", "sm", "partition", disks[0], "public")
+    for _ in range(60):
+        ready = re.search(r"public:\S+ mounted (\S+)", adb("shell", "sm", "list-volumes", "public").decode())
+        if ready:
+            return f"/mnt/media_rw/{ready.group(1)}"
+        time.sleep(1)
+    raise AssertionError("the virtual drive did not start")
+
+
+@pytest.mark.parametrize("place", ["folder", "removable drive"])
+def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
+    top = plug_in() if place == "removable drive" else "/sdcard/MYSTICK"
     adb("install", "-r", APK)
     adb("shell", "pm", "clear", APP)
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
-    adb("shell", "rm", "-rf", "/sdcard/MYSTICK")
-    adb("shell", "mkdir", "-p", "/sdcard/MYSTICK")
-    adb("push", str(both_formats / "PIONEER"), "/sdcard/MYSTICK/")
+    adb("shell", "mkdir", "-p", top)
+    adb("push", str(both_formats / "PIONEER"), top + "/")
 
     adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "-a", "android.intent.action.SEND", "-t", "text/plain",
         "--es", "android.intent.extra.TEXT", address + "mcp")
     see("Paste your private DJ link")
-    shot("1-link")
+    shot(f"{place}-1-link")
     see("Open", tap=True)
     see("Load my songs", tap=True)
-    see("Show roots", tap=True)
-    shot("2-choose")
-    see("(sdk|android|pixel|emulator|internal).*", tap=True)
-    see("MYSTICK", tap=True)
+    if place == "folder":
+        see("MYSTICK", tap=True)
+    else:
+        see("Show roots", tap=True)
+        shot(f"{place}-2-drives")
+        see(".*(virtual|sd card|usb).*", tap=True)
+    shot(f"{place}-2-choose")
     see("Use this folder", tap=True)
     see("Allow", tap=True)
     see("Your songs are loaded")
-    shot("3-loaded")
+    shot(f"{place}-3-loaded")
 
     songs = assistant(address, "From the phone")
     adb("shell", "input", "keyevent", "HOME")
@@ -118,11 +141,11 @@ def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path):
     see("Not on your pendrive yet")
     see("Save to my pendrive", tap=True)
     see("Ready to play")
-    shot("4-ready")
+    shot(f"{place}-4-ready")
 
     back = tmp_path / "back"
     back.mkdir()
-    adb("pull", "/sdcard/MYSTICK/PIONEER", str(back))
+    adb("pull", top + "/PIONEER", str(back))
     for lib in usbwrite._read_each(back / "PIONEER" / "rekordbox", back).values():
         mine = [p for p in lib.playlists if p.path == "From the phone"]
         assert len(mine) == 1 and [t.title for t in lib.tracks_of(mine[0])] == songs
