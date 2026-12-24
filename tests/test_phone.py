@@ -61,8 +61,9 @@ def see(pattern, seconds=90, tap=False):
         time.sleep(1)
     shot(f"problem-{time.time():.0f}")
     crash = adb("logcat", "-b", "crash", "-d", "-t", "60", check=False).decode("utf-8", "replace")
-    log = adb("logcat", "-d", "-t", "4000", check=False).decode("utf-8", "replace").splitlines()
-    ours = [x for x in log if "djpendrive" in x or "ActivityManager: Kill" in x][-40:]
+    log = adb("logcat", "-b", "main,system,events", "-d", check=False).decode("utf-8", "replace").splitlines()
+    ours = [x for x in log if re.search("djpendrive|DjPendrive|am_kill|am_proc_died|Render process", x)
+            and "AppsFilter" not in x][-70:]
     print("CRASHES\n" + crash + "\nABOUT THE APP\n" + "\n".join(ours))
     raise AssertionError(f"not on the screen: {pattern}\n" + "\n".join(
         sorted({n.get(k, "") for n in nodes for k in ("text", "content-desc")})))
@@ -125,6 +126,7 @@ def plug_in():
 @pytest.mark.parametrize("place", ["folder", "removable drive"])
 def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
     top = plug_in() if place == "removable drive" else "/sdcard/MYSTICK"
+    adb("logcat", "-c", check=False)
     adb("install", "-r", APK)
     adb("shell", "pm", "clear", APP)
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")

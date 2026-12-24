@@ -13,9 +13,11 @@ import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.text.InputType;
 import android.util.Base64;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -162,6 +164,13 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) askForLink(home.toString());
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                Log.w("DjPendrive", "the page was stopped by the phone, crashed=" + detail.didCrash());
+                if (v == web) open(home); // without this, Android closes the whole app
+                return true;
             }
         });
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
