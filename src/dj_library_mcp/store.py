@@ -139,6 +139,12 @@ def discover() -> list[Found]:
         songs = Path(os.environ["DJ_LIBRARY_STICKS"]).parent / "songs"
         if (songs / "index.json").exists():
             found.append(Found(uploads.SOURCE, uploads.read, songs, (songs / "index.json",)))
+    else:
+        from . import export
+
+        free = export.free_songs()
+        if free.is_dir():
+            found.append(Found("free-songs", folder.read, free, (free,)))
     unique: dict[tuple, Found] = {}
     for f in found:
         unique.setdefault((f.read, str(f.path).lower()), f)

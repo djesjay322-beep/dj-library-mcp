@@ -42,14 +42,14 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
-from . import __version__, server, uploads, usbsongs, usbwrite
+from . import __version__, freemusic, server, uploads, usbsongs, usbwrite
 from .model import Library, Track
 from .usbwrite import FILES, CannotWrite
 
 MAX_UPLOAD = 100_000_000
 KEEP_JOBS = 40
-READ_TOOLS = ("list_playlists", "get_playlist", "search_tracks", "library_stats", "check_songs", "gig_readiness",
-              "find_duplicates", "pregig_check", "find_mix_partners", "build_set")
+READ_TOOLS = ("find_free_songs", "list_playlists", "get_playlist", "search_tracks", "library_stats", "check_songs",
+              "gig_readiness", "find_duplicates", "pregig_check", "find_mix_partners", "build_set")
 OLD_AFTER = 2 * 86400
 Source = Annotated[str, Field(description="The pendrive's source from list_libraries")]
 
@@ -68,8 +68,12 @@ until list_libraries says they are ready, build the set from my-songs, and call 
 The page then copies the songs and starts the library. The pendrive has to be formatted as FAT32. This works on \
 Android and computers, not on an iPhone.
 When good songs are missing, list them separately as songs to get: the user buys or downloads them legally and adds \
-them on the page. Never offer to take music from video or streaming sites. Songs added on the page get their beats \
-from this server, not from rekordbox, so Sync can be off; name the songs the answer lists as unsure.
+them on the page. find_free_songs finds music that may be downloaded for free and played at paid gigs: mostly \
+electronic music and hip hop from small labels, not hits and hardly any Indian music. Show the list, and call \
+get_free_songs only after a yes; the songs then come under my-songs, so an empty pendrive can be filled without the \
+user's own files. Never call other songs free, and never offer to take music from video or streaming sites. \
+Songs added on the page or downloaded get their beats from this server, not from rekordbox, so Sync can be off; name \
+the songs the answer lists as unsure.
 If the user has not said so, ask which DJ software and player they use. You cannot send files to this server yourself, \
 so do not ask for access to Google Drive: the user picks the songs there on the page.
 It works on Pioneer DJ / AlphaTheta players that read rekordbox pendrives, or through rekordbox on a laptop.
@@ -586,8 +590,10 @@ def make_mcp(desk: Desk, page: str) -> MCPServer:
         label = f"'{desk.about(stick_of(source))['label']}'" if len(desk.names()) > 1 else "the pendrive"
         rows, new = desk.songs.rows(), item.get("new", {})
         unsure = [rows[i]["title"] for i in new.values() if i in rows and not rows[i]["sure"]]
+        credits = [rows[i]["credit"] for i in new.values() if rows.get(i, {}).get("credit")]
         return {"playlist": item["to"], "change": what, "songs": [t for _, t in item["songs"]],
                 **({"songs_to_copy": len(new)} if new else {}), **({"beats_unsure": unsure} if unsure else {}),
+                **({"credits": credits} if credits else {}),
                 "on_the_pendrive": False, "open_this": page,
                 "tell_the_user": f"Not on the pendrive yet. Plug {label} into the phone or computer, open the link "
                                  "and press 'Save to my pendrive'."}
@@ -642,6 +648,21 @@ def make_mcp(desk: Desk, page: str) -> MCPServer:
         elif out["waiting_to_be_saved"]:
             out["tell_the_user"] = "These are not on the pendrive yet. Open the link and press 'Save to my pendrive'."
         return out
+
+    @tool("Download free songs")
+    def get_free_songs(ids: Annotated[list[str], Field(
+            min_length=1, max_length=40, description="From find_free_songs")]) -> dict[str, Any]:
+        """Download songs from find_free_songs to the user's DJ server, after the user said yes. They are then prepared,
+        about half a minute each, and come under my-songs. list_libraries says when they are ready."""
+        def keep(i: str, s: dict[str, Any], part: Path) -> dict[str, Any]:
+            desk.songs.room(s["size"])
+            known = {k: s[k] for k in ("title", "artist", "album", "credit")}
+            return desk.songs.add(freemusic.file_name(s), part, known)
+
+        done, failed, left = freemusic.fetch(ids, desk.songs.place, keep)
+        return {"songs": [s["title"] for s in done.values()], **server.not_downloaded(failed, left),
+                "tell_the_user": "The songs are being prepared, half a minute each. Ask me again in a few minutes."
+                if done else "Nothing was downloaded."}
 
     @tool("Make a playlist")
     def add_playlist_to_usb(source: Source, refs: server.Refs,

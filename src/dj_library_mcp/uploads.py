@@ -81,8 +81,8 @@ class Songs:
         if shutil.disk_usage(self.place).free - size < KEEP_FREE:
             raise CannotWrite("The server is almost full.")
 
-    def add(self, name: str, part: Path) -> dict[str, Any]:
-        """Take over an uploaded file. The same song is only kept once."""
+    def add(self, name: str, part: Path, known: dict[str, str] | None = None) -> dict[str, Any]:
+        """Take over a file. The same song is only kept once. `known` says what is known besides its tags."""
         from .usbsongs import FILE_TYPES, _clean
 
         file = Path(name.replace("\\", "/").rpartition("/")[2] or "song")
@@ -108,9 +108,13 @@ class Songs:
                 shutil.rmtree(home)
                 raise CannotWrite(f"{file.name} was left out. " + (
                     "It is longer than 15 minutes." if t.seconds > LONGEST else "It is not a song that can be read."))
+            for k, v in (known or {}).items():
+                if v and hasattr(t, k):
+                    setattr(t, k, v)
             rows[i] = {"file": target.name, "size": target.stat().st_size, "sha": sha.hexdigest(), "title": t.title,
                        "artist": t.artist, "album": t.album, "genre": t.genre, "bpm": t.bpm, "key": t.key,
-                       "seconds": t.seconds, "year": t.year, "added": t.added, "state": "waiting", "sure": True}
+                       "seconds": t.seconds, "year": t.year, "added": t.added, "state": "waiting", "sure": True,
+                       "credit": (known or {}).get("credit", "")}
             self._save(rows)
         self._work()
         return {"id": i, "title": t.title, "new": True}

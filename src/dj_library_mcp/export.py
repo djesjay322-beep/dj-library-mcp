@@ -23,6 +23,12 @@ def output_dir() -> Path:
     return d
 
 
+def free_songs() -> Path:
+    """Where songs that were downloaded for free are kept."""
+    return Path(os.environ.get("DJ_LIBRARY_OUTPUT") or Path.home() / "DJ Library MCP").expanduser().resolve() / (
+        "Free songs")
+
+
 def save(name: str, suffix: str, data: str | bytes) -> Path:
     """Create a new file. An existing file is never replaced: '(2)', '(3)'... is added instead."""
     clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", name)

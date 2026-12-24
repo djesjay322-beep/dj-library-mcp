@@ -4,6 +4,8 @@
 
 - **Fill an empty pendrive from an Android phone**, without a computer: choose your songs on the page, from the phone or Google
   Drive, ask your AI for a playlist, and save. Only tried on a virtual phone so far.
+- **Free songs from the internet:** `find_free_songs` and `get_free_songs` find and download music that may be played at paid
+  gigs, from small labels on the Internet Archive. Also onto an empty pendrive, from only a phone.
 - [AGENTS.md](AGENTS.md): what an AI agent should ask, when it needs permission, and what to do on each kind of device.
 - Android app, test version: saves playlists and songs to the pendrive from the online page. Only tried on a virtual phone.
 - Fixed: the online page could wipe an error message before anyone saw it.

@@ -46,7 +46,7 @@ def test_tools_are_safe():
     for t in tools:
         assert t.description
         assert t.annotations.destructive_hint is (t.name.endswith("_usb_playlist") or t.name == "restore_usb_backup")
-        writes = t.name.startswith("export_") or "usb" in t.name
+        writes = t.name.startswith("export_") or "usb" in t.name or t.name == "get_free_songs"
         assert t.annotations.read_only_hint is (not writes)
 
 

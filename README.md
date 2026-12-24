@@ -8,6 +8,7 @@ plain music folders, and helps you get ready for a gig:
 - "What mixes well out of this track?"
 - "Make me a 40 minute Bollywood set and put it on my pendrive."
 - "Check my USB stick before tonight."
+- "Find me 20 free house songs that I may play at a gig, and put them on my pendrive."
 - "I just bought these. Do I already have any of them?"
 
 It works with Claude Code, Claude Desktop and any other app that supports the
@@ -30,7 +31,8 @@ Your AI needs to be able to open web pages and use MCP. [AGENTS.md](AGENTS.md) t
 Want to do it from your phone? See the [online version](#online-version-for-phones-and-any-ai-app).
 
 **Good to know:** it works with songs you already have, on the pendrive or on the computer. It tells you which songs you
-are missing and makes a list with store links. You buy them yourself. It never buys, downloads or rips music.
+are missing and makes a list with store links. You buy them yourself. It can also download music that is free to play at
+gigs, see [free songs](#free-songs). It never buys music, and never takes it from video or streaming sites.
 
 ## Your library is safe
 
@@ -41,9 +43,9 @@ are missing and makes a list with store links. You buy them yourself. It never b
 - For reading, DJ databases are copied to a temporary folder, so the originals are not locked.
 - Exported sets are saved as **new** files in their own folder, `DJ Library MCP` in your home folder. Existing files are
   never overwritten.
-- It does not download or rip music.
+- It only downloads songs whose licence allows it, and only when you ask.
 - It runs on your computer (or your own server, if you choose the online version) and collects nothing. The assistant you use does see the track names it asks for. Only the
-  optional Beatport search goes online.
+  free song search and the optional Beatport search go online.
 
 ## What it reads
 
@@ -151,6 +153,7 @@ arguments. The server has to run on the computer the stick is plugged into.
 | `remove_usb_playlist` | Removes a playlist made that way |
 | `undo_usb_playlist` | Takes back the latest change |
 | `export_playlist` | Saves a set as M3U8, rekordbox XML, Serato crate or CSV |
+| `find_free_songs`, `get_free_songs` | Finds and downloads music that is free to play at gigs |
 | `export_buy_list` | Saves missing songs with store search links |
 | `beatport_search` | Optional, see below |
 
@@ -161,6 +164,17 @@ Song matching handles messy file names (`01 - Tum Hi Ho [SomeSite.com]`) and dif
 (`Kaala Chashma`, `Kala Chasma`).
 
 BPM, key and energy measurements are good but not perfect. [docs/ACCURACY.md](docs/ACCURACY.md) has the numbers.
+
+## Free songs
+
+Ask for example "find me free techno". It searches the [netlabel collection](https://archive.org/details/netlabels) of the
+Internet Archive, where small labels publish their own releases, and only offers songs under CC0, CC BY or CC BY-SA. Those
+licences allow downloading and playing at paid gigs. After your yes it downloads them, checks that they are complete, and
+can put them on a pendrive, also an empty one.
+
+- It is mostly electronic music and hip hop. There are no chart hits and hardly any Bollywood, Punjabi or garba. Buy those.
+- Name the artists when you publish a mix. `Credits.txt` in `DJ Library MCP/Free songs` has the list.
+- The licence is what the label says it is. Some venues also need their own licence for playing music in public.
 
 ## Putting a playlist on a USB stick
 

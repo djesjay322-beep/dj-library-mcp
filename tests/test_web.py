@@ -319,7 +319,8 @@ def test_page_and_tools(online):
             return {t.name for t in (await client.list_tools()).tools}
 
     assert online._run(tools) == {
-        *web.READ_TOOLS, "list_libraries", "add_playlist_to_usb", "change_usb_playlist", "remove_usb_playlist"}
+        *web.READ_TOOLS, "list_libraries", "get_free_songs", "add_playlist_to_usb", "change_usb_playlist",
+        "remove_usb_playlist"}
 
 
 def test_key(tmp_path, monkeypatch):

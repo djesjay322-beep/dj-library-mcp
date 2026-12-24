@@ -127,6 +127,11 @@ def assistant(address, name):
     return anyio.run(go)
 
 
+def calm():
+    """The phone's own home screen sometimes freezes on a slow machine, and its message covers the app."""
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+
+
 def plug_in():
     """A removable drive inside the virtual phone, formatted as FAT like a pendrive."""
     adb("root")
@@ -148,6 +153,7 @@ def plug_in():
 
 @pytest.mark.parametrize("place", ["folder", "removable drive"])
 def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
+    calm()
     top = plug_in() if place == "removable drive" else "/sdcard/MYSTICK"
     adb("logcat", "-c", check=False)
     adb("install", "-r", APK)
@@ -200,6 +206,7 @@ def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
 
 def test_empty_pendrive(song, address, tmp_path):
     """Songs from the phone, a playlist from the assistant, and an empty drive: no computer anywhere."""
+    calm()
     top = plug_in()
     adb("install", "-r", APK)
     adb("shell", "pm", "clear", APP)
