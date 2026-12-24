@@ -20,7 +20,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 from rapidfuzz import fuzz
 
-from . import __version__, analysis, beatport, export, sets, usbsongs, usbwrite
+from . import __version__, analysis, beatport, export, otherwrite, sets, usbsongs, usbwrite
 from .keys import bpm_gap, key_move, to_camelot
 from .matching import SongIndex, duplicate_groups, norm, phonetic
 from .model import Library, Playlist, Track
@@ -315,7 +315,8 @@ def find_duplicates(sources: Sources = None, playlist: str | None = None,
 @tool("Pre-gig check")
 def pregig_check(source: Annotated[str, Field(description="One library, e.g. 'usb-E'")]) -> dict[str, Any]:
     """Look for trouble before a gig: missing files, tracks without BPM, key or analysis, empty playlists,
-    differences between older and newer players, and low space."""
+    differences between older and newer players, and low space. Also run it after exporting from rekordbox: it tells
+    whether the playlists that were made here are still complete."""
     lib = store.libraries([source])[0]
     tracks = list(lib.tracks.values())
 
@@ -333,6 +334,8 @@ def pregig_check(source: Annotated[str, Field(description="One library, e.g. 'us
         del checks["missing_files"]  # cannot be known from here
     elif lib.app.startswith("rekordbox") and lib.app != "rekordbox XML":
         checks["no_waveform_analysis"] = some([t for t in tracks if not t.analysis or not os.path.isfile(t.analysis)])
+        if lib.app == "rekordbox USB":
+            checks["playlists_made_here"] = usbwrite.recheck(Path(lib.location))
     anchor = Path(lib.location).anchor if os.name == "nt" else lib.location
     out: dict[str, Any] = {"source": lib.source, "tracks": len(tracks), "checks": checks, "warnings": lib.warnings}
     if without_music():
@@ -530,7 +533,11 @@ def add_playlist_to_usb(source: Annotated[str, Field(description="The stick, e.g
                         name: Annotated[str, Field(min_length=1, max_length=100)]) -> dict[str, Any]:
     """Put a new playlist straight onto a rekordbox USB stick, so it shows on the player when the stick is plugged in.
     The tracks must already be on that stick. Adds only: existing playlists and tracks stay as they are. Backs up the
-    stick's databases first and checks the result. rekordbox has to be closed."""
+    stick's databases first and checks the result. rekordbox has to be closed.
+    Also works for a Serato, Traktor or Engine DJ library; tell the user that this is new and to check it in the app."""
+    lib = store.libraries([source])[0]
+    if lib.app in otherwrite.APPS:
+        return otherwrite.add_playlist(lib, [store.track(r) for r in refs], name)
     root = _stick(source)
     result = usbwrite.add_playlist(root, [store.track(r) for r in refs], name)
     return {**result, "next": "Eject the stick with 'Safely Remove' before unplugging it. "
@@ -563,6 +570,9 @@ def undo_usb_playlist(source: Annotated[str, Field(description="The stick, e.g. 
                       even_if_changed: Annotated[bool, Field(description="Also lose changes made on the stick since "
                                                              "then. Only after the user agreed.")] = False) -> dict:
     """Put the stick's databases back to how they were before the latest add, change or remove. Music is not touched."""
+    lib = store.libraries([source])[0]
+    if lib.app in otherwrite.APPS:
+        return otherwrite.undo(lib, name)
     return usbwrite.restore(_stick(source), name, even_if_changed)
 
 
@@ -847,8 +857,14 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")), help="with --web")
     parser.add_argument("--save-measurements", metavar="FILE",
                         help="save the energy, BPM and key measured on this computer, to give to the online version")
+    parser.add_argument("--desk", action="store_true", help="open the window to set up, test and restore a stick")
+    parser.add_argument("--mcp", action="store_true", help="serve an AI app on this computer (what happens anyway)")
     args = parser.parse_args()
-    if args.save_measurements:
+    if args.desk:
+        from . import desk
+
+        desk.run()
+    elif args.save_measurements:
         print(f"Saved {store.save_measurements(Path(args.save_measurements))} measurements.")
     elif args.web:
         from . import web

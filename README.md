@@ -26,8 +26,9 @@ are missing and makes a list with store links. You buy them yourself. It never b
 
 ## Your library is safe
 
-- **It can only add songs and playlists to a rekordbox USB stick, and change or remove playlists it added.** Your music, tags, cues and the
-  playlists you made in rekordbox stay as they are. See [below](#putting-a-playlist-on-a-usb-stick).
+- **It can only add songs and playlists to a rekordbox USB stick, and change or remove playlists it added.** It can also add a
+  playlist to a Serato, Traktor or Engine DJ library. Your music, tags, cues and own playlists stay as they are. See
+  [below](#putting-a-playlist-on-a-usb-stick).
 - Nothing else edits, moves or deletes music, playlists, cues or tags.
 - For reading, DJ databases are copied to a temporary folder, so the originals are not locked.
 - Exported sets are saved as **new** files in their own folder, `DJ Library MCP` in your home folder. Existing files are
@@ -53,6 +54,17 @@ If you use Serato, Traktor, Engine DJ or VirtualDJ, please try it and report wha
 their contents are not listed.
 
 ## Install
+
+### Windows, without typing anything
+
+1. Download **DJ-Pendrive.exe** from the [latest release](https://github.com/djesjay322-beep/dj-library-mcp/releases/latest).
+2. Double click it. Windows may warn you, because the program is not signed: choose **More info**, then **Run anyway**.
+3. A window shows your pendrives. Press **Connect the Claude app** or **Connect Claude Code**, and restart that app.
+
+The same window puts a test playlist on a pendrive and restores backups. For other AI apps, use the full path of the
+program with `--mcp` as the command.
+
+### With Python (Windows, Mac, Linux)
 
 You need [Python 3.11 or newer](https://www.python.org/downloads/). [ffmpeg](https://ffmpeg.org/download.html) is
 optional: it is needed to measure m4a and aac files.
@@ -126,7 +138,7 @@ arguments. The server has to run on the computer the stick is plugged into.
 | `copy_songs_to_usb` | Copies songs onto a stick with beats, waveforms, cues and covers |
 | `test_usb_stick` | Test mode: five songs to try on your player before a gig |
 | `restore_usb_backup` | Lists the backups of a stick and goes back to one |
-| `add_playlist_to_usb` | Puts a new playlist on a rekordbox USB stick |
+| `add_playlist_to_usb` | Puts a new playlist on a rekordbox USB stick, or in Serato, Traktor or Engine DJ |
 | `change_usb_playlist` | Adds or drops songs, reorders or renames a playlist made that way |
 | `remove_usb_playlist` | Removes a playlist made that way |
 | `undo_usb_playlist` | Takes back the latest change |
@@ -147,15 +159,22 @@ BPM, key and energy measurements are good but not perfect. [docs/ACCURACY.md](do
 Plug in a stick that was exported from rekordbox, close rekordbox, and ask for a playlist. Then eject the stick safely.
 There is nothing to do in rekordbox.
 
-- The songs must already be on the stick, exported by rekordbox, because players need its analysis and waveforms.
+- `add_playlist_to_usb` uses songs that are on the stick. To copy others onto it, see [below](#filling-a-stick).
 - Every library format on the stick is updated: Device Library (`export.pdb`) for older players, OneLibrary for newer.
 - The stick's databases are first backed up to `DJ Library MCP/USB backups`. `undo_usb_playlist` puts them back.
 - The new files are built and checked on your computer, then read back from the stick. If a check fails, the stick is put
   back as it was. If the stick has a layout the tool does not know, it refuses to write.
 - **This is new and has not been confirmed on a real player yet.** Try it at home before a gig, and keep a second stick.
+  [docs/PLAYERS.md](docs/PLAYERS.md) shows how, and will list the players that work.
 - You can change or remove these playlists later, just by asking. Playlists made in rekordbox are left alone.
-- If you later export to the stick from rekordbox, check that the playlist is still there.
-- Engine DJ sticks are read only. Use `export_playlist` for those.
+- If you later export to the stick from rekordbox, run `pregig_check`. It says whether these playlists are still complete.
+
+### Serato, Traktor and Engine DJ
+
+`add_playlist_to_usb` also adds a playlist to these, on a stick or on the computer, using songs that are already in that
+library. Close the app first. The library is backed up, checked afterwards, and `undo_usb_playlist` takes the playlist off
+again. It cannot copy songs into these libraries. **This was only tested with files made for the tests**, so open the
+playlist in the app before you rely on it.
 
 ## Filling a stick
 
@@ -185,9 +204,10 @@ Changing, renaming and removing playlists works the same way. The page recognise
 says whether anything is not saved yet.
 
 Where the browser can open folders (Chrome and Edge on computers, and recent Chrome on Android), the page writes to the
-pendrive itself, reads everything back, and puts the old files back if anything fails. Elsewhere, such as on an iPhone,
-you save two files onto the pendrive yourself, and the page checks them.
-**This has not been tested on a real phone yet.** Whether a phone can write to a pendrive depends on the phone.
+pendrive itself, reads everything back, and puts the old files back if anything fails. A web page on an iPhone cannot do
+that: you choose the pendrive's folder, save the new files there with **Save files**, and the page checks them.
+**This has not been tested on a real phone yet.** Whether a phone can write to a pendrive depends on the phone. See
+[how to try it](docs/PLAYERS.md#try-it-on-a-phone).
 
 - The songs must already be on the stick. Tools that need the music itself, such as measuring energy, are not there. Run
   `dj-library-mcp --save-measurements measurements.json` on the computer with the music, then add that file on the page.

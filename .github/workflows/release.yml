@@ -1,0 +1,28 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install . pyinstaller==6.22.3
+      - run: python packaging/build.py dist
+      - run: python packaging/check.py dist/DJ-Pendrive.exe
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sum = (Get-FileHash dist/DJ-Pendrive.exe -Algorithm SHA256).Hash.ToLower()
+          "$sum  DJ-Pendrive.exe" | Out-File dist/SHA256.txt -Encoding ascii
+          gh release create $env:GITHUB_REF_NAME dist/DJ-Pendrive.exe dist/SHA256.txt dist/LICENSES.txt --title "DJ Pendrive $env:GITHUB_REF_NAME" --notes-file packaging/NOTES.md

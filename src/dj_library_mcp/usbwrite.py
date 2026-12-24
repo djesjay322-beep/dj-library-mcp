@@ -384,7 +384,7 @@ def edit_copies(work: Path, root: Path, before: dict[str, Library], name: str, w
 def _made_here(name: str) -> bool:
     for f in backups_dir().glob("*/backup.json"):
         m = json.loads(f.read_text("utf-8"))
-        if m["playlist"].casefold() == name.casefold() and m.get("kind") not in ("remove", "songs"):
+        if m["playlist"].casefold() == name.casefold() and m.get("kind") not in ("remove", "songs", "restore"):
             return True
     return False
 
@@ -439,17 +439,22 @@ def _players(formats: Iterable[str]) -> list[str]:
             for n in formats]
 
 
-def _commit(root: Path, start: dict[str, str], formats: list[str], about: dict[str, object],
-            build: Callable[[Path], None], check: Callable[[Path], None]) -> Path:
-    """Back up, let `build` edit copies on the computer, write them to the stick, and `check` what is there then."""
-    folder = root / "PIONEER" / "rekordbox"
+def _back_up(root: Path, start: dict[str, str]) -> Path:
     label = re.sub(r"[^A-Za-z0-9]+", "", str(root))[-20:] or "usb"
     backup = backups_dir() / f"{datetime.now():%Y-%m-%d %H%M%S-%f} {label}"
     backup.mkdir(parents=True)
     for n in start:
-        shutil.copyfile(folder / n, backup / n)
+        shutil.copyfile(root / "PIONEER" / "rekordbox" / n, backup / n)
     if _hashes(backup) != start:
         raise CannotWrite("The backup could not be verified, so nothing was written.")
+    return backup
+
+
+def _commit(root: Path, start: dict[str, str], formats: list[str], about: dict[str, object],
+            build: Callable[[Path], None], check: Callable[[Path], None]) -> Path:
+    """Back up, let `build` edit copies on the computer, write them to the stick, and `check` what is there then."""
+    folder = root / "PIONEER" / "rekordbox"
+    backup = _back_up(root, start)
 
     with tempfile.TemporaryDirectory(prefix="dj-library-mcp-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
@@ -461,7 +466,7 @@ def _commit(root: Path, start: dict[str, str], formats: list[str], about: dict[s
         if _hashes(folder) != start:
             raise CannotWrite("Something else changed the stick just now. Try again.")
 
-        manifest = {"stick": str(root), **about, "before": start,
+        manifest = {"stick": str(root), "disk": _disk(root), **about, "before": start,
                     "after": start | {n: _sha(work / n) for n in formats}}
         (backup / "backup.json").write_text(json.dumps(manifest, indent=2), "utf-8")
         try:
@@ -680,13 +685,56 @@ def _put_back(backup: Path, folder: Path, hashes: dict[str, str]) -> None:
         raise OSError(f"The stick could not be put back. Copy the files from {backup} to {folder} by hand.")
 
 
+def recheck(root: Path) -> dict[str, str]:
+    """Are the playlists made here still on the stick, for every kind of player? rekordbox can drop them later on."""
+    folder = root / "PIONEER" / "rekordbox"
+    made: dict[str, int] = {}
+    for f in sorted(backups_dir().glob("*/backup.json")):
+        m = json.loads(f.read_text("utf-8"))
+        if m["stick"] != str(root) or m.get("disk", _disk(root)) != _disk(root):
+            continue
+        kind = m.get("kind", "add")
+        if kind == "change":  # it may have had another name before
+            old = _read_each(f.parent, root)
+            made = {n: c for n, c in made.items() if n in {p.path for lib in _read_each(folder, root).values()
+                                                          for p in lib.playlists} or not old}
+        if kind in ("add", "change"):
+            made[m["playlist"]] = m["tracks"]
+        elif kind == "remove":
+            made.pop(m["playlist"], None)
+        elif kind == "restore":
+            made = {p.path: len(p.track_ids) for lib in _read_each(folder, root).values() for p in lib.playlists
+                    if p.path in made}
+    now = _read_each(folder, root)
+    out = {}
+    for name, count in made.items():
+        sizes = [next((len(p.track_ids) for p in lib.playlists if p.path == name), None) for lib in now.values()]
+        if all(n == count for n in sizes):
+            out[name] = "complete"
+        elif all(n is None for n in sizes):
+            out[name] = "gone from the stick"
+        else:
+            out[name] = "not the same on older and newer players, or changed since"
+    return out
+
+
+def _disk(root: Path) -> str:
+    """Tells sticks apart that get the same drive letter one after the other."""
+    return str(os.stat(root).st_dev)
+
+
+def _belongs(m: dict, root: Path, now: dict[str, str]) -> bool:
+    return m["stick"] == str(root) and (m.get("disk") == _disk(root) if "disk" in m else m["after"] == now)
+
+
 def list_backups(root: Path) -> list[dict[str, object]]:
     """Every backup of this stick, newest first."""
-    out = []
+    out, now = [], _hashes(root / "PIONEER" / "rekordbox")
     for f in sorted(backups_dir().glob("*/backup.json"), reverse=True):
         m = json.loads(f.read_text("utf-8"))
-        if m["stick"] == str(root):
-            what = {"add": "adding", "change": "changing", "remove": "removing", "songs": "copying songs for"}
+        if _belongs(m, root, now):
+            what = {"add": "adding", "change": "changing", "remove": "removing", "songs": "copying songs for",
+                    "restore": "going back to before"}
             out.append({"backup": f.parent.name, "saved_before": f"{what[m.get('kind', 'add')]} '{m['playlist']}'"})
     return out
 
@@ -699,8 +747,9 @@ def restore(root: Path, name: str = "", force: bool = False, backup_name: str = 
     found = []
     for f in sorted(backups_dir().glob("*/backup.json"), reverse=True):
         m = json.loads(f.read_text("utf-8"))
-        if m["stick"] == str(root) and (not name or m["playlist"].casefold() == name.casefold()) and (
-                not backup_name or f.parent.name == backup_name):
+        if m["stick"] != str(root) or m.get("disk", _disk(root)) != _disk(root):
+            continue
+        if (not name or m["playlist"].casefold() == name.casefold()) and backup_name in ("", f.parent.name):
             found.append((f.parent, m))
     # Drive letters move between sticks, so prefer the backup that belongs to exactly what is on this stick.
     match = next((x for x in found if x[1]["after"] == now), None)
@@ -716,6 +765,11 @@ def restore(root: Path, name: str = "", force: bool = False, backup_name: str = 
         raise CannotWrite("The backup files are damaged, so nothing was restored.")
     if set(now) - set(manifest["before"]):
         raise CannotWrite("The stick has a library format that the backup does not have, so nothing was restored.")
+    if now != manifest["after"]:  # something newer is on the stick, so keep that too
+        saved = _back_up(root, now)
+        (saved / "backup.json").write_text(json.dumps({
+            "stick": str(root), "disk": _disk(root), "kind": "restore", "playlist": manifest["playlist"], "tracks": 0,
+            "before": now, "after": manifest["before"]}, indent=2), "utf-8")
     _put_back(backup, folder, manifest["before"])
     _remove_files(root, manifest.get("files", {}))
     if manifest.get("songs") and any(m["after"] == manifest["before"] and m.get("kind") == "songs" and

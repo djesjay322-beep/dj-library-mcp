@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- A Windows program, `DJ-Pendrive.exe`: double click it, no Python or PowerShell. It finds rekordbox and pendrives, connects
+  the Claude app or Claude Code, makes a test playlist, and has a Restore button for every backup.
+- Playlists can be added to Serato, Traktor and Engine DJ libraries, with backup, check and undo. Only tested with files made
+  for the tests.
+- `pregig_check` tells whether playlists made here are still complete after a later rekordbox export.
+- Backups belong to one pendrive, even when another gets the same drive letter. Going back to a backup can be undone.
+- iPhone: choose one folder instead of several files (iOS 18.4 or newer; not yet tested on a real iPhone).
+- [docs/PLAYERS.md](docs/PLAYERS.md): how to try a player or phone, and which ones work.
+
 ## 0.4.0
 
 - Songs can be copied onto a rekordbox stick, ready to play, with rekordbox's own analysis and cues when they exist.

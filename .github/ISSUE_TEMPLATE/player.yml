@@ -1,0 +1,30 @@
+name: I tried a player or phone
+description: Tell others what works
+title: "Tried: "
+body:
+  - type: input
+    id: model
+    attributes: { label: Player or phone, placeholder: "for example XDJ-RX3, or a phone model" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Firmware or system version }
+  - type: dropdown
+    id: how
+    attributes:
+      label: What did you try?
+      options: [Playlist on a stick from rekordbox, Stick filled by this tool, Saving with a phone, Serato, Traktor, Engine DJ]
+    validations: { required: true }
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked?
+      options:
+        - label: The playlist was there with all songs
+        - label: The songs played to the end
+        - label: Waveforms and tempo were there
+        - label: Sync and Quantize were right
+        - label: My old playlists were unchanged
+  - type: textarea
+    id: notes
+    attributes: { label: Anything that went wrong, description: Please do not attach your library or track lists. }

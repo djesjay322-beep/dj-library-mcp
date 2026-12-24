@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Pendrive</title>
+<style>
+:root { --bg:#f5f5f2; --card:#fff; --text:#1b1c1a; --soft:#62655e; --line:#dcddd6; --main:#14613f; --on:#fff; --bad:#a3281c; --good:#14613f; color-scheme:light dark; }
+@media (prefers-color-scheme:dark) { :root { --bg:#141513; --card:#1e201d; --text:#eceee8; --soft:#a2a69c; --line:#363933; --main:#7fd3a8; --on:#0d2519; --bad:#ff9c8f; --good:#7fd3a8; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:17px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width:620px; margin:0 auto; padding:32px 20px 64px; }
+h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:20px; margin:0 0 6px; } p { margin:0 0 12px; }
+.soft { color:var(--soft); }
+section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-top:16px; }
+button { font:inherit; font-weight:600; border:1px solid var(--main); background:var(--main); color:var(--on); border-radius:9px; padding:10px 16px; min-height:44px; cursor:pointer; margin:0 8px 8px 0; }
+button.plain { background:transparent; color:var(--main); }
+button:disabled { opacity:.5; cursor:default; }
+:focus-visible { outline:3px solid var(--main); outline-offset:2px; }
+input { font:inherit; width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--text); margin:4px 0 12px; }
+summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:600; }
+ol { margin:0 0 12px; padding-left:24px; } li { margin-bottom:4px; }
+.row { display:flex; justify-content:space-between; gap:12px; align-items:center; border-top:1px solid var(--line); padding:10px 0; }
+.row span { overflow-wrap:anywhere; min-width:0; } .row button { margin:0; flex:none; }
+#say { position:sticky; top:12px; z-index:1; font-weight:600; }
+#say[hidden] { display:none; } .bad { color:var(--bad); } .good { color:var(--good); }
+</style>
+</head>
+<body>
+<main>
+  <h1>DJ Pendrive</h1>
+  <p class="soft">Ask your AI for a playlist, plug the pendrive into the player, and play.</p>
+  <section id="say" role="status" aria-live="polite" hidden></section>
+  <div id="sticks"></div>
+  <section id="connect">
+    <h2>Connect your AI</h2>
+    <p id="connect-text" class="soft"></p>
+    <div id="connect-buttons"></div>
+  </section>
+  <p id="computer" class="soft" style="margin-top:16px"></p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, text, more = {}) => Object.assign(document.createElement(tag), text === undefined ? {} : { textContent: text }, more);
+let last = "", busy = false;
+
+function say(text, kind = "") { const s = $("say"); s.hidden = !text; s.textContent = text; s.className = kind; }
+
+async function act(name, body, done) {
+  if (busy) return;
+  busy = true; document.querySelectorAll("button").forEach(b => b.disabled = true); say("Working. Leave the pendrive plugged in.");
+  try {
+    const r = await fetch("do/" + name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const answer = await r.json();
+    if (!r.ok) throw new Error(answer.problem || "That did not work.");
+    say(typeof done === "function" ? done(answer.done) : answer.done, "good");
+  } catch (e) { say(e.message, "bad"); }
+  busy = false; last = ""; await refresh();
+}
+
+function button(text, plain, work) { return el("button", text, { className: plain ? "plain" : "", onclick: work }); }
+
+function when(name) {
+  const m = name.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d)(\d\d)/);
+  return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : name;
+}
+
+function stick(s) {
+  const box = el("section");
+  box.append(el("h2", `Pendrive ${s.place.replace(/[\\/]+$/, "")}`), el("p", `${s.songs} songs, ${s.playlists} playlists`, { className: "soft" }));
+  if (s.testing) {
+    box.append(el("p", "The test playlist is on this pendrive. Now try it:"));
+    const steps = el("ol");
+    for (const t of ["Eject the pendrive and plug it into your player.", "Open Playlists. “TEST - safe to delete” should show 5 songs.",
+                     "Play each song. Look for the waveform, and try Sync.", "Check that your old playlists are still there.", "Plug the pendrive back in here."]) steps.append(el("li", t));
+    const label = el("label", "Which player did you use?"), model = el("input", undefined, { placeholder: "For example XDJ-RX3", maxLength: 60 });
+    label.append(model);
+    box.append(steps, label, button("It all works", false, () => act("test-result", { stick: s.id, result: "works", player: model.value }, () => "Great. The test playlist is off again and this pendrive is ready.")),
+      button("Something is wrong", true, () => act("test-result", { stick: s.id, result: "problem", player: model.value }, () => "The test playlist is off again. Do not use this pendrive for a gig yet. You can go back to a backup below.")));
+  } else {
+    if (s.tested !== null) box.append(el("p", s.tested ? `Tried on ${s.tested}. It works.` : "Tried on a player. It works.", { className: "good" }));
+    else box.append(el("p", "Not tried on a player yet. Do this once at home, before a gig."));
+    box.append(button("Put a test playlist on it", s.tested !== null, () => act("test", { stick: s.id }, () => "The test playlist is on the pendrive.")));
+  }
+  if (s.backups.length) {
+    const more = el("details"); more.append(el("summary", "Go back to a backup"), el("p", "This puts the playlists back to how they were. Music files stay.", { className: "soft" }));
+    for (const b of s.backups) {
+      const row = el("div", undefined, { className: "row" });
+      row.append(el("span", `${when(b.backup)}, before ${b.saved_before}`), button("Restore", true, () => {
+        if (confirm(`Put the playlists back to how they were at ${when(b.backup)}? Playlist changes made after that are lost.`)) act("restore", { stick: s.id, backup: b.backup }, () => "Restored. Eject the pendrive before you unplug it.");
+      }));
+      more.append(row);
+    }
+    box.append(more);
+  }
+  return box;
+}
+
+function draw(s) {
+  const sticks = $("sticks"); sticks.replaceChildren();
+  if (s.rekordbox_open) { const w = el("section"); w.append(el("h2", "rekordbox is open"), el("p", "Close it before you change a pendrive.")); sticks.append(w); }
+  for (const x of s.sticks) sticks.append(stick(x));
+  for (const x of s.empty) { const b = el("section"); b.append(el("h2", `Pendrive ${x}: has no DJ library`), el("p", "Ask your AI to fill it, for example: “Make this empty pendrive ready for a two hour party.”")); sticks.append(b); }
+  if (!s.sticks.length && !s.empty.length) { const b = el("section"); b.append(el("h2", "Plug in your pendrive"), el("p", "It shows up here by itself.")); sticks.append(b); }
+  const row = $("connect-buttons"); row.replaceChildren();
+  $("connect-text").textContent = s.claude_app || s.claude_code ? "Do this once. Then just talk to your AI." : "Get the Claude app from claude.ai/download, open it once, then come back here.";
+  if (s.claude_app) row.append(button("Connect the Claude app", false, () => act("connect-app", {})));
+  if (s.claude_code) row.append(button("Connect Claude Code", s.claude_app, () => act("connect-code", {})));
+  $("computer").textContent = s.computer.length ? "Also found on this computer: " + s.computer.map(c => `${c.app} (${c.songs} songs)`).join(", ") + "." : "";
+}
+
+async function refresh() {
+  if (busy) return;
+  try {
+    const text = await (await fetch("state")).text();
+    const typing = document.activeElement && document.activeElement.tagName === "INPUT", open = document.querySelector("#sticks details[open]");
+    if (text !== last && !busy && !typing && (!open || !last)) { last = text; draw(JSON.parse(text)); }
+  } catch { say("This window has been closed on the computer. Start DJ Pendrive again.", "bad"); }
+}
+refresh(); setInterval(refresh, 4000);
+</script>
+</body>
+</html>

@@ -39,6 +39,7 @@ textarea { width:100%; height:150px; font:14px/1.45 system-ui, sans-serif; paddi
   <ul id="list"></ul>
   <button id="go" hidden></button>
   <p class="soft" id="how" hidden></p>
+  <button id="byfile" class="plain" hidden>Folder will not open? Choose the files</button>
 </section>
 
 <section id="hand" hidden>
@@ -46,11 +47,12 @@ textarea { width:100%; height:150px; font:14px/1.45 system-ui, sans-serif; paddi
   <ol>
     <li>Tap <b>Save files</b>, then <b>Save to Files</b>.</li>
     <li>Open your pendrive, then <b>PIONEER</b>, then <b>rekordbox</b>. Save there and choose <b>Replace</b>.</li>
-    <li>Come back and tap <b>Check my pendrive</b>.</li>
+    <li>Tap <b>Check my pendrive</b> and choose that <b>rekordbox</b> folder again.</li>
   </ol>
   <button id="share" hidden>Save files</button>
   <details id="other-way"><summary>Save files not working?</summary><p class="soft">Download each file, then move it to the same folder on the pendrive.</p><div id="links"></div></details>
   <button id="check" class="plain">Check my pendrive</button>
+  <button id="checkfiles" class="plain">Folder will not open? Choose the files</button>
   <p class="soft">Do not use the pendrive until the check says it is ready.</p>
 </section>
 
@@ -85,6 +87,7 @@ textarea { width:100%; height:150px; font:14px/1.45 system-ui, sans-serif; paddi
   <p class="soft">Song energy helps the AI build sets that rise and fall. The file is made on the computer that has your music.</p>
 </details>
 <input type="file" id="files" multiple hidden aria-label="Pendrive files">
+<input type="file" id="folder" webkitdirectory hidden aria-label="Pendrive folder">
 <input type="file" id="energyfile" accept=".json,application/json" hidden aria-label="Song energy file">
 </main>
 
@@ -93,6 +96,7 @@ textarea { width:100%; height:150px; font:14px/1.45 system-ui, sans-serif; paddi
 const FILES = ["export.pdb", "exportExt.pdb", "exportLibrary.db"];
 const $ = id => document.getElementById(id);
 const direct = "showDirectoryPicker" in window;
+const folders = "webkitdirectory" in $("folder"); // iPhone: from iOS 18.4
 let action = "update", asNew = false, ready = [];
 
 function show(kind, head, text = "") { $("top").className = kind; $("head").textContent = head; $("text").textContent = text; $("text").hidden = !text; $("list").replaceChildren(); $("go").className = kind === "good" ? "plain" : ""; }
@@ -115,7 +119,9 @@ async function sha(bytes) {
 function home(s) {
   $("hand").hidden = true; $("go").hidden = false; $("how").hidden = false;
   $("how").textContent = direct ? "Choose the pendrive itself when asked, then tap Allow." :
+    folders ? "Choose your pendrive, open PIONEER, then rekordbox, and tap Open. Your phone remembers the place." :
     "Choose every file whose name starts with export, in PIONEER, then rekordbox, on the pendrive.";
+  $("byfile").hidden = direct || !folders;
   if (!s.sticks.length) {
     show("", "Plug in your pendrive", "Load your songs once, so your AI can see them. No music is copied, only the song list.");
     $("go").textContent = "Load my songs"; return;
@@ -151,7 +157,7 @@ function finished(out, changes, undone) {
   else if (notes.length) show("bad", "Not saved", "");
   else { show("good", "Your songs are loaded", `${out.label}: ${out.songs} songs and ${out.playlists} playlists. Now ask your AI for a playlist.`); $("connect").open = !localStorage.connected; }
   if (notes.length) { $("text").textContent += ($("text").textContent ? "\n\n" : "") + notes.join("\n"); $("text").hidden = false; }
-  $("go").textContent = notes.length && !changes.length ? "Try again" : "Refresh my songs"; $("go").hidden = false; $("how").hidden = true; $("hand").hidden = true;
+  $("go").textContent = notes.length && !changes.length ? "Try again" : "Refresh my songs"; $("go").hidden = false; $("how").hidden = true; $("byfile").hidden = true; $("hand").hidden = true;
 }
 
 // Reading and writing the pendrive.
@@ -231,13 +237,14 @@ function offer(out, made, again) {
   const box = $("links"); box.replaceChildren();
   for (const f of out.job.files) { const a = el("a", `Download ${f.name}`, box, "button plain"); a.href = `file/${out.job.id}/${f.name}`; a.download = f.name; }
   const can = navigator.canShare && navigator.canShare({ files: ready });
-  $("share").hidden = !can; $("other-way").open = !can; $("hand").hidden = false; $("go").hidden = true; $("how").hidden = true;
+  $("share").hidden = !can; $("other-way").open = !can; $("hand").hidden = false; $("go").hidden = true; $("how").hidden = true; $("byfile").hidden = true;
+  $("share").className = ""; $("check").className = "plain"; $("checkfiles").hidden = !folders;
   show("warn", again ? "Still not on your pendrive" : "Almost done", (again ? "The files on the pendrive are not the new ones yet. Save them again and choose Replace.\n" : "Your phone cannot save to the pendrive by itself, so there is one more step.\n") + out.job.changes.map(words).join(", "));
 }
 
 async function start(what) {
   action = what;
-  if (!direct) return $("files").click();
+  if (!direct) return $(folders ? "folder" : "files").click();
   let d, name = "";
   await run(async () => { const top = await window.showDirectoryPicker({ id: "stick", mode: "readwrite" }); name = top.name; d = await libraryFolder(top); return readFolder(d); },
     () => d, () => name.length < 3 || /^(pioneer|rekordbox)$/i.test(name) ? "" : name);
@@ -245,19 +252,29 @@ async function start(what) {
 $("go").onclick = () => { asNew = false; start("update"); };
 $("other").onclick = () => { asNew = true; start("update"); };
 $("undo").onclick = () => { if (confirm("Put the pendrive back to how it was before the last save?")) start("undo"); };
-$("check").onclick = () => { action = "update"; $("files").click(); };
-$("files").onchange = async () => {
-  const chosen = [...$("files").files];
+$("check").onclick = () => { action = "update"; $(folders ? "folder" : "files").click(); };
+$("byfile").onclick = () => { asNew = false; action = "update"; $("files").click(); };
+$("checkfiles").onclick = () => { action = "update"; $("files").click(); };
+$("files").onchange = () => chose($("files"));
+$("folder").onchange = () => chose($("folder"));
+async function chose(input) {
+  let chosen = [...input.files];
   await run(async () => {
     const out = {};
+    if (input.id === "folder") { // the whole pendrive is fine too: only its rekordbox folder counts
+      const place = f => f.webkitRelativePath.split("/").slice(0, -1).join("/");
+      chosen = chosen.filter(f => /(^|\/)rekordbox$/i.test(place(f)) && /^export/i.test(f.name));
+      if (new Set(chosen.map(place)).size > 1) throw new Error("There is more than one rekordbox folder there. On the pendrive, open PIONEER, then rekordbox, and choose that folder.");
+      if (!chosen.length) throw new Error("No rekordbox songs were found there. On the pendrive, open PIONEER, then rekordbox, and choose that folder.");
+    }
     if (chosen.some(f => /-(wal|journal)$/.test(f.name))) throw new Error(BUSY);
     for (const f of chosen) if (FILES.includes(f.name)) out[f.name] = await f.arrayBuffer();
     if (!Object.keys(out).length) throw new Error("Those are not the right files. On the pendrive, open PIONEER, then rekordbox, and choose every file whose name starts with export.");
     return out;
   }, () => null, () => "");
-  $("files").value = "";
-};
-$("share").onclick = () => navigator.share({ files: ready }).catch(e => { if (e.name !== "AbortError") $("text").textContent = "Saving that way did not work. Use the download buttons instead."; });
+  input.value = "";
+}
+$("share").onclick = () => navigator.share({ files: ready }).then(() => { $("share").className = "plain"; $("check").className = ""; $("check").focus(); }).catch(e => { if (e.name !== "AbortError") $("text").textContent = "Saving that way did not work. Use the download buttons instead."; });
 $("energy").onclick = () => $("energyfile").click();
 $("energyfile").onchange = async () => {
   const f = $("energyfile").files[0]; if (!f) return;
