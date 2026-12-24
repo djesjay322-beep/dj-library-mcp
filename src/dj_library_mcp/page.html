@@ -118,7 +118,7 @@ async function sha(bytes) {
 // The one screen: what is true now, and the one next step.
 function home(s) {
   $("hand").hidden = true; $("go").hidden = false; $("how").hidden = false;
-  $("how").textContent = direct ? "Choose the pendrive itself when asked, then tap Allow." :
+  $("how").textContent = direct ? (/Android/.test(navigator.userAgent) ? "When asked, open the pendrive, choose its PIONEER folder and tap Allow." : "Choose the pendrive itself when asked, then tap Allow.") :
     folders ? "Choose your pendrive, open PIONEER, then rekordbox, and tap Open. Your phone remembers the place." :
     "Choose every file whose name starts with export, in PIONEER, then rekordbox, on the pendrive.";
   $("byfile").hidden = direct || !folders;
@@ -170,7 +170,7 @@ async function libraryFolder(dir) {
       }
     } catch (e) { if (e.name !== "NotFoundError" && e.name !== "TypeMismatchError") throw e; }
   }
-  throw new Error("No rekordbox songs were found there. Choose the pendrive itself. It has to be exported from rekordbox first.");
+  throw new Error("No rekordbox songs were found there. Choose the pendrive, or the PIONEER folder on it. It has to be exported from rekordbox first.");
 }
 const BUSY = "The pendrive has unfinished changes. Close rekordbox, eject the pendrive there, then try again.";
 async function readFolder(d) {

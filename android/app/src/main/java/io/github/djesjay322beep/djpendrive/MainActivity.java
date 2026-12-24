@@ -1,6 +1,7 @@
 package io.github.djesjay322beep.djpendrive;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.UriPermission;
@@ -290,15 +291,26 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 Uri known = remembered();
                 if (known != null) { picked(known); return; }
-                Intent ask = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-                ask.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                try {
-                    startActivityForResult(ask, PICK);
-                } catch (ActivityNotFoundException e) {
-                    answer("{\"error\":\"NotAllowedError\"}");
-                }
+                // Android can refuse the top of a drive, so ask for the folder inside it.
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Choose your pendrive")
+                    .setMessage("On the next screen:\n\n1. Open the menu (\u2630) and tap your pendrive.\n"
+                        + "2. Tap the PIONEER folder.\n3. Tap \"Use this folder\", then \"Allow\".")
+                    .setPositiveButton("Next", (d, w) -> choose())
+                    .setOnCancelListener(d -> answer("{\"error\":\"AbortError\"}"))
+                    .show();
             });
+        }
+
+        private void choose() {
+            Intent ask = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            ask.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            try {
+                startActivityForResult(ask, PICK);
+            } catch (ActivityNotFoundException e) {
+                answer("{\"error\":\"NotAllowedError\"}");
+            }
         }
 
         @JavascriptInterface

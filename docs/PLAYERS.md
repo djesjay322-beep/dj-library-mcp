@@ -34,7 +34,8 @@ You need the online version and an adapter (USB-C, or Lightning with its own pow
 **Android, in Chrome**
 
 1. Plug in the pendrive and see if the phone's Files app opens it.
-2. Open your private page, press **Load my songs**, choose the pendrive and tap **Allow**.
+2. Open your private page, press **Load my songs**, open the pendrive, choose its **PIONEER** folder and tap
+   **Allow**. Android may refuse the top of the pendrive itself.
 3. Ask your AI for a short playlist, go back to the page and press **Save to my pendrive**.
 4. It should say **Ready to play**. If not, note the exact words.
 

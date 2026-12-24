@@ -135,12 +135,14 @@ def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
     shot(f"{place}-1-link")
     see("Open", tap=True)
     see("Load my songs", tap=True)
+    see("Next", tap=True)
     if place == "folder":
         see("MYSTICK", tap=True)
     else:
         see("Show roots", tap=True)
         shot(f"{place}-2-drives")
         see(".*(virtual|sd card|usb).*", tap=True)
+        see("PIONEER", tap=True)
     shot(f"{place}-2-choose")
     see("Use this folder", tap=True)
     see("Allow", tap=True)
