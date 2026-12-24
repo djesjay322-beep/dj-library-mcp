@@ -343,7 +343,8 @@ class Desk:
             return plain(root / path.lstrip("/"))
 
         have = {f: {plain(t.path) for t in lib.tracks.values()} for f, lib in libs.items()}
-        analysis = {plain(t.analysis): plain(t.path) for lib in libs.values() for t in lib.tracks.values() if t.analysis}
+        analysis = {plain(t.analysis): plain(t.path) for lib in libs.values() for t in lib.tracks.values()
+                    if t.analysis}
         songs, lacking = [], {f: [] for f in libs}
         for path, i in item.get("new", {}).items():
             own = key(path)
