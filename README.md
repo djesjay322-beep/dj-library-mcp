@@ -1,0 +1,223 @@
+# DJ Library MCP
+
+Ask your AI assistant about your DJ library. It reads **rekordbox, Serato, Traktor, Engine DJ, VirtualDJ**, USB sticks and
+plain music folders, and helps you get ready for a gig:
+
+- "Build me a 90 minute garba set that rises and falls, and skip what I played last time."
+- "Which of these 40 wedding songs am I missing? Make me a buy list."
+- "What mixes well out of this track?"
+- "Make me a 40 minute Bollywood set and put it on my pendrive."
+- "Check my USB stick before tonight."
+- "I just bought these. Do I already have any of them?"
+
+It works with Claude Code, Claude Desktop and any other app that supports the
+[Model Context Protocol](https://modelcontextprotocol.io).
+
+## Your library is safe
+
+- **One thing can change a library: adding a playlist to a rekordbox USB stick**, and undoing that. It only adds. Your
+  music, tags, cues and existing playlists stay as they are. See [below](#putting-a-playlist-on-a-usb-stick).
+- Nothing else edits, moves or deletes music, playlists, cues or tags.
+- For reading, DJ databases are copied to a temporary folder, so the originals are not locked.
+- Exported sets are saved as **new** files in their own folder, `DJ Library MCP` in your home folder. Existing files are
+  never overwritten.
+- It does not download or rip music.
+- It runs on your computer (or your own server, if you choose the online version) and collects nothing. The assistant you use does see the track names it asks for. Only the
+  optional Beatport search goes online.
+
+## What it reads
+
+| App | What is read | Tested with |
+| --- | --- | --- |
+| rekordbox 6 / 7 | Tracks, playlists, history, phrase analysis | A real rekordbox 7 library on Windows |
+| rekordbox USB sticks | Both formats: `export.pdb` (older players) and OneLibrary (newer players) | Two real sticks, 3,600 tracks |
+| rekordbox XML | Tracks, playlists | Files made for the tests |
+| Serato DJ | `database V2`, crates | Files made for the tests |
+| Traktor Pro | `collection.nml` | Files made for the tests |
+| Engine DJ | `m.db`, playlists | Files made for the tests |
+| VirtualDJ | `database.xml`, playlists, My Lists | Files made for the tests |
+| Folders and USB drives | Tags of mp3, wav, flac, m4a, aac, aiff, ogg, opus | Files made for the tests |
+
+If you use Serato, Traktor, Engine DJ or VirtualDJ, please try it and report what works. Smart playlists are named but
+their contents are not listed.
+
+## Install
+
+You need [Python 3.10 or newer](https://www.python.org/downloads/). [ffmpeg](https://ffmpeg.org/download.html) is
+optional: it is needed to measure m4a and aac files.
+
+**Windows** (PowerShell)
+
+```powershell
+py -m pip install --user pipx
+py -m pipx install https://github.com/djesjay322-beep/dj-library-mcp/archive/refs/heads/main.zip
+py -m pipx ensurepath
+```
+
+**Mac** (Terminal)
+
+```bash
+brew install pipx
+pipx install https://github.com/djesjay322-beep/dj-library-mcp/archive/refs/heads/main.zip
+pipx ensurepath
+```
+
+Open a new terminal window afterwards.
+
+### Claude Code
+
+```
+claude mcp add --scope user dj-library -- dj-library-mcp
+```
+
+### Claude Desktop
+
+Open Settings > Developer > Edit Config, add this, then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "dj-library": { "command": "dj-library-mcp" }
+  }
+}
+```
+
+If it cannot find the command, use the full path that `where.exe dj-library-mcp` (Windows) or `which dj-library-mcp`
+(Mac) prints. In the config file, write each `\` in a Windows path as `\\`.
+
+### Other apps
+
+Any app that can start a local (stdio) MCP server on your computer should work: use the command `dj-library-mcp` with no
+arguments. The server has to run on the computer the stick is plugged into.
+
+**ChatGPT** and phone apps connect to MCP servers over the internet, not to a program on your computer. Use the
+[online version](#online-version-for-phones-and-any-ai-app) for those.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `list_libraries` | Finds every DJ library on the computer and connected drives |
+| `add_library` | Also reads a folder or collection file you name |
+| `list_playlists`, `get_playlist` | Playlists, crates and past sets |
+| `search_tracks` | Search by words, tempo, mixable key, genre or date added |
+| `library_stats` | Tempo, key, genre and year breakdown |
+| `check_songs` | Which songs you own, might own or are missing |
+| `gig_readiness` | Do you have enough songs for this kind of gig? |
+| `find_duplicates` | Duplicates and different versions of a song |
+| `pregig_check` | Missing files, missing BPM/key/analysis, playlists that only some players will show |
+| `analyze_tracks` | Measures energy, and tempo and key if asked |
+| `find_mix_partners` | What to play next, by key and tempo |
+| `mix_points` | Intro, chorus and outro times from rekordbox phrase analysis |
+| `build_set` | Puts songs in order by key, tempo and energy |
+| `check_new_files` | Checks new downloads for duplicates, BPM, key and energy |
+| `add_playlist_to_usb` | Puts a new playlist on a rekordbox USB stick |
+| `undo_usb_playlist` | Takes that playlist off again |
+| `export_playlist` | Saves a set as M3U8, rekordbox XML, Serato crate or CSV |
+| `export_buy_list` | Saves missing songs with store search links |
+| `beatport_search` | Optional, see below |
+
+Gig types: wedding, bollywood, punjabi, garba, kannada, south, club, house, afro, techno, hiphop, latin, retro, newyear,
+christmas and chill. They go by your playlist names, genre tags and titles, so well named playlists give better results.
+
+Song matching handles messy file names (`01 - Tum Hi Ho [SomeSite.com]`) and different spellings of Indian titles
+(`Kaala Chashma`, `Kala Chasma`).
+
+BPM, key and energy measurements are good but not perfect. [docs/ACCURACY.md](docs/ACCURACY.md) has the numbers.
+
+## Putting a playlist on a USB stick
+
+Plug in a stick that was exported from rekordbox, close rekordbox, and ask for a playlist. Then eject the stick safely.
+There is nothing to do in rekordbox.
+
+- The songs must already be on the stick, exported by rekordbox, because players need its analysis and waveforms.
+- Every library format on the stick is updated: Device Library (`export.pdb`) for older players, OneLibrary for newer.
+- The stick's databases are first backed up to `DJ Library MCP/USB backups`. `undo_usb_playlist` puts them back.
+- The new files are built and checked on your computer, then read back from the stick. If a check fails, the stick is put
+  back as it was. If the stick has a layout the tool does not know, it refuses to write.
+- **This is new and has not been confirmed on a real player yet.** Try it at home before a gig, and keep a second stick.
+- If you later export to the stick from rekordbox, check that the playlist is still there.
+- Engine DJ sticks are read only. Use `export_playlist` for those.
+
+## Online version, for phones and any AI app
+
+`dj-library-mcp --web` runs the server on the internet instead of next to the stick. It keeps a copy of the stick's
+library files (a few MB, no music), so your assistant can plan sets while the stick is in your pocket.
+
+1. Open your private page with the stick plugged into the phone or computer, and press **Update my stick** once.
+2. Ask your assistant for a playlist, in any app that can add an online MCP server.
+3. Plug the stick in, open the page again and press **Update my stick**. The playlist is added, checked, and written.
+
+Where the browser can open folders (Chrome and Edge on computers, and recent Chrome on Android), the page writes the
+files itself, reads them back, and puts the old ones back if anything fails. Elsewhere, such as on an iPhone, you choose
+the library files, save the new ones over them, and choose them again so the page can check them.
+**This has not been tested on a real phone yet.** Whether a phone can write to a stick depends on the phone.
+
+- The songs must already be on the stick. Tools that need the music itself, such as measuring energy, are not there. Run
+  `dj-library-mcp --save-measurements measurements.json` on the computer with the music, then add that file on the page.
+- One server is for one person. The private key in the address is the only lock, so treat the address like a password.
+  Assistants you connect can see it. To change it, set a new `DJ_LIBRARY_KEY` and restart.
+- Always use https. Without it the key can be read on the way, and the page cannot write to the stick.
+
+To host it on a server with Docker, put a `.env` file next to `compose.yaml` with the settings below, run
+`docker compose up -d --build`, and point a web server with https (such as Caddy) at port 8765. `docker compose logs` shows
+the private links. On other hosts, use the `Dockerfile` with a permanent disk at `/data`.
+
+| Variable | Meaning |
+| --- | --- |
+| `DJ_LIBRARY_URL` | The public address, e.g. `https://dj.example.com`, used in the links |
+| `DJ_LIBRARY_KEY` | The private key, at least 32 letters and numbers. Left out, one is made and shown at the start |
+| `DJ_LIBRARY_DATA` | Where library copies are kept. Default: `DJ Library MCP/online` in your home folder |
+| `PORT` | Default 8765 |
+
+The page is then `https://<address>/<key>/`, and AI apps use `https://<address>/<key>/mcp` with no sign-in.
+
+### An AI with its own computer
+
+It can also run the normal server over a copy of the stick's `PIONEER/rekordbox` folder: keep that folder structure, set
+`DJ_LIBRARY_PATHS` to the folder that holds `PIONEER`, and `DJ_LIBRARY_NO_MUSIC=1`. The changed files then have to go
+back onto the stick.
+
+## Getting a set into your DJ app
+
+- **rekordbox:** File > Import > Import Playlist and choose the `.m3u8`, or point Preferences > Advanced > Database >
+  rekordbox xml at the `.xml`.
+- **Traktor:** right-click Playlists > Import Playlist, choose the `.m3u8`.
+- **VirtualDJ:** open the `.m3u8` from the folder list.
+- **Serato:** close Serato and copy the `.crate` into `_Serato_/Subcrates` on the drive that holds the music.
+
+## Settings
+
+All optional, set as environment variables.
+
+| Variable | Meaning |
+| --- | --- |
+| `DJ_LIBRARY_PATHS` | More libraries or music folders, separated by `;` on Windows and `:` on Mac |
+| `DJ_LIBRARY_OUTPUT` | Where sets and buy lists are saved |
+| `DJ_LIBRARY_CACHE` | Where measurements are remembered |
+| `DJ_LIBRARY_DISCOVER` | `0` turns off automatic search, so only `DJ_LIBRARY_PATHS` is read |
+| `BEATPORT_ACCESS_TOKEN`, or `BEATPORT_CLIENT_ID` and `BEATPORT_CLIENT_SECRET` | Turns on `beatport_search` |
+
+Beatport search uses the [official Beatport API](https://api.beatport.com/v4/docs/), and you need your own API access
+from Beatport. **It has not been tested with a live account yet.** Never put these values in a file you share.
+
+## Development
+
+```
+python -m venv .venv
+.venv/Scripts/python -m pip install -e . pytest ruff     # Mac: .venv/bin/python
+.venv/Scripts/python -m pytest
+.venv/Scripts/python -m ruff check src tests
+```
+
+The tests build their own tiny libraries. Please never add real libraries or track lists to an issue or pull request.
+
+## Credits
+
+- [pyrekordbox](https://github.com/dylanljones/pyrekordbox) opens the rekordbox databases.
+- [Deep Symmetry](https://djl-analysis.deepsymmetry.org/) documented the rekordbox USB and analysis formats.
+- [Mixxx](https://github.com/mixxxdj/mixxx) and [libdjinterop](https://github.com/xsco/libdjinterop) documented the
+  Serato and Engine DJ formats.
+
+This is an independent project. It is not made or endorsed by AlphaTheta/Pioneer DJ, Serato, Native Instruments, Denon
+DJ, VirtualDJ or Beatport. MIT licence.

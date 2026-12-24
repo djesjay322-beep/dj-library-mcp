@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+.env
+
+# Never commit anyone's library or music
+*.db
+*.pdb
+*.nml
+*.crate
+*.m3u
+*.m3u8
+*.csv
+*.xlsx
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.aiff

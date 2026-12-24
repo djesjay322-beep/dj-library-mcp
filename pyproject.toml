@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dj-library-mcp"
+dynamic = ["version"]
+description = "MCP server for DJ libraries: rekordbox, Serato, Traktor, Engine DJ, VirtualDJ. Builds sets and puts playlists on rekordbox USB sticks."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+keywords = ["dj", "mcp", "rekordbox", "serato", "traktor", "engine-dj", "virtualdj", "harmonic-mixing", "bollywood"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio",
+]
+dependencies = [
+    "mcp>=2.4,<3",
+    "numpy>=1.26",
+    "soundfile>=0.13",
+    "mutagen>=1.47",
+    "rapidfuzz>=3.9",
+    "defusedxml>=0.7.1",
+    "pyrekordbox>=0.5,<0.6",
+]
+
+[project.scripts]
+dj-library-mcp = "dj_library_mcp.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.9", "build"]
+
+[tool.hatch.version]
+path = "src/dj_library_mcp/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/docs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "BLE", "S"]
+# S101: asserts in tests. S603/S607: ffmpeg is found on PATH. S310: the URL is a constant https address.
+# S314/S405: XML goes through defusedxml. S608: table names are constants. B905: uneven zips are intended.
+ignore = ["S101", "S310", "S314", "S405", "S603", "S607", "S608", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
