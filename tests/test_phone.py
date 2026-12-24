@@ -22,7 +22,9 @@ pytestmark = pytest.mark.skipif(not APK, reason="needs an Android phone")
 
 
 def adb(*args, check=True):
-    return subprocess.run(["adb", *args], capture_output=True, timeout=120, check=check).stdout
+    p = subprocess.run(["adb", *args], capture_output=True, timeout=120, check=False)
+    assert not check or p.returncode == 0, f"adb {args}: {p.stdout[-500:]} {p.stderr[-500:]}"
+    return p.stdout
 
 
 def screen():
@@ -34,19 +36,28 @@ def screen():
         return []
 
 
-def see(pattern, seconds=60, tap=False):
+def touch(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node["bounds"]))
+    if x2 <= x1 or y2 <= y1:
+        return False
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(1.5)
+    return True
+
+
+def see(pattern, seconds=90, tap=False):
     end, nodes = time.time() + seconds, []
     while time.time() < end:
         nodes = screen()
+        if any("isn't responding" in n.get("text", "") for n in nodes):  # the slow virtual phone itself
+            for n in nodes:
+                if n.get("text") == "Wait":
+                    touch(n)
+            continue
         for n in nodes:
             if any(re.fullmatch(pattern, n.get(k, ""), re.I | re.S) for k in ("text", "content-desc")):
-                if tap:
-                    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n["bounds"]))
-                    if x2 <= x1 or y2 <= y1:
-                        continue
-                    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-                    time.sleep(1.5)
-                return n
+                if not tap or touch(n):
+                    return n
         time.sleep(1)
     shot(f"problem-{time.time():.0f}")
     raise AssertionError(f"not on the screen: {pattern}\n" + "\n".join(
@@ -114,7 +125,9 @@ def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
     adb("shell", "pm", "clear", APP)
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
     adb("shell", "mkdir", "-p", top)
-    adb("push", str(both_formats / "PIONEER"), top + "/")
+    adb("shell", "rm", "-rf", "/data/local/tmp/PIONEER")
+    adb("push", str(both_formats / "PIONEER"), "/data/local/tmp/")
+    adb("shell", "cp", "-r", "/data/local/tmp/PIONEER", top + "/")
 
     adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "-a", "android.intent.action.SEND", "-t", "text/plain",
         "--es", "android.intent.extra.TEXT", address + "mcp")
@@ -145,6 +158,7 @@ def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
 
     back = tmp_path / "back"
     back.mkdir()
+    adb("shell", "sync")
     adb("pull", top + "/PIONEER", str(back))
     for lib in usbwrite._read_each(back / "PIONEER" / "rekordbox", back).values():
         mine = [p for p in lib.playlists if p.path == "From the phone"]
