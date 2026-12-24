@@ -60,6 +60,10 @@ def see(pattern, seconds=90, tap=False):
                     return n
         time.sleep(1)
     shot(f"problem-{time.time():.0f}")
+    crash = adb("logcat", "-b", "crash", "-d", "-t", "60", check=False).decode("utf-8", "replace")
+    log = adb("logcat", "-d", "-t", "4000", check=False).decode("utf-8", "replace").splitlines()
+    ours = [x for x in log if "djpendrive" in x or "ActivityManager: Kill" in x][-40:]
+    print("CRASHES\n" + crash + "\nABOUT THE APP\n" + "\n".join(ours))
     raise AssertionError(f"not on the screen: {pattern}\n" + "\n".join(
         sorted({n.get(k, "") for n in nodes for k in ("text", "content-desc")})))
 
