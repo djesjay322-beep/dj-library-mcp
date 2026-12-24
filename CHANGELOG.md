@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Songs can be copied onto a rekordbox stick, ready to play, with rekordbox's own analysis and cues when they exist.
+- An empty FAT32 stick can be filled: a new rekordbox library is made on it.
+- `make_gig_usb` does the whole job in one go and counts the songs that are really there.
+- `build_set` can use only songs on one stick, and swaps what is missing for the best match.
+- Test mode, and a list of backups to go back to.
+
 ## 0.3.0
 
 - Playlists made here can be changed, renamed and removed, on the computer and online. Playlists made in rekordbox cannot.

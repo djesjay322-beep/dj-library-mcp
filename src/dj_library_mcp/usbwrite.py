@@ -1,8 +1,8 @@
-"""Adds a playlist to a rekordbox USB stick, and changes or removes one that was added here.
+"""Adds playlists and songs to a rekordbox USB stick, and changes or removes playlists that were added here.
 
 This is the only part of the project that writes to a DJ library, so it is deliberately strict:
 
-* tracks, history and playlists made in rekordbox are never touched, only playlists made by this tool
+* tracks, history and playlists that are already there are never touched, except playlists made by this tool
 * both library formats on the stick are updated, for older and newer players
 * the stick's databases are backed up to the computer first, and restore() puts them back
 * the new files are built and checked on the computer before anything on the stick changes
@@ -11,6 +11,7 @@ This is the only part of the project that writes to a DJ library, so it is delib
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -18,7 +19,8 @@ import re
 import shutil
 import struct
 import tempfile
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
@@ -44,6 +46,8 @@ _HEAD = 0x28
 def _device_string(text: str) -> bytes:
     if text.isascii() and len(text) < 127:
         return bytes([(len(text) + 1) << 1 | 1]) + text.encode("ascii")
+    if text.isascii():
+        return b"\x40" + struct.pack("<H", len(text) + 4) + b"\0" + text.encode("ascii")
     raw = text.encode("utf-16-le")
     return b"\x90" + struct.pack("<H", len(raw) + 4) + b"\0" + raw
 
@@ -90,9 +94,10 @@ class _PdbWriter:
             page = self.u32(b + 12)
         return out
 
-    def append(self, table: int, rows: list[bytes]) -> None:
+    def append(self, table: int, rows: list[bytes], numbered: bool = False) -> None:
+        """`numbered` rows also hold their place on the page."""
         for row in rows:
-            self._append_one(table, row + b"\0" * (-len(row) % 4))
+            self._append_one(table, row + b"\0" * (-len(row) % 4), numbered)
 
     def delete(self, table: int, gone: Callable[[int], bool]) -> int:
         """Mark rows as deleted the way rekordbox does: the bytes stay, the row is no longer listed as present."""
@@ -130,7 +135,7 @@ class _PdbWriter:
             page = self.u32(b + 12)
         return total
 
-    def _append_one(self, table: int, row: bytes) -> None:
+    def _append_one(self, table: int, row: bytes, numbered: bool = False) -> None:
         """One row is one transaction, which is how rekordbox itself adds playlist entries."""
         pointer = self._pointer(table)
         page = self.u32(pointer + 12)
@@ -149,6 +154,8 @@ class _PdbWriter:
         if _HEAD + used + free + 2 * count + 4 * ((count + 15) // 16) != self.size:
             raise CannotWrite("The stick's playlist table does not add up, so it is safer not to edit it.")
         self.d[b + _HEAD + used : b + _HEAD + used + len(row)] = row
+        if numbered:
+            self.put16(b + _HEAD + used + 2, count * 0x20)
         self.put16(end - (count // 16) * 0x24 - 6 - 2 * (count % 16), used)
         for group in range((count + 15) // 16):  # these bits mark the rows of the latest transaction only
             self.put16(end - group * 0x24 - 2, 0)
@@ -179,6 +186,8 @@ class _PdbWriter:
         self.put32(b + 12, unused)
         self.d[b + 0x1B] = 0x24
         self.put16(b + 0x1C, self.size - _HEAD)
+        if self.d[last + 0x1B] & 0x40:  # the table was empty until now
+            self.put32(last + 0x2C, page)
         self.put32(pointer + 4, unused)
         self.put32(pointer + 12, page)
         self.put32(12, unused + 1)
@@ -375,7 +384,7 @@ def edit_copies(work: Path, root: Path, before: dict[str, Library], name: str, w
 def _made_here(name: str) -> bool:
     for f in backups_dir().glob("*/backup.json"):
         m = json.loads(f.read_text("utf-8"))
-        if m["playlist"].casefold() == name.casefold() and m.get("kind") != "remove":
+        if m["playlist"].casefold() == name.casefold() and m.get("kind") not in ("remove", "songs"):
             return True
     return False
 
@@ -413,6 +422,27 @@ def _edit(root: Path, kind: str, name: str, tracks: list[Track] | None, old: str
     if gone:
         raise CannotWrite(f"These music files are missing from the stick: {', '.join(gone[:10])}.")
 
+    def check(at: Path) -> None:
+        _verify(before, _read_each(at, root), name, wanted, old)
+
+    backup = _commit(root, start, list(before), {"kind": kind, "playlist": name, "tracks": len(tracks or [])},
+                     lambda work: edit_copies(work, root, before, name, wanted, old), check)
+    return {
+        "playlist": name, "tracks": len(tracks or []), "stick": str(root), "written_for": _players(before),
+        "checked": "Read back from the stick: this playlist is right and everything else is unchanged.",
+        "backup": str(backup),
+    }
+
+
+def _players(formats: Iterable[str]) -> list[str]:
+    return [{"export.pdb": "older players (Device Library)", "exportLibrary.db": "newer players (OneLibrary)"}[n]
+            for n in formats]
+
+
+def _commit(root: Path, start: dict[str, str], formats: list[str], about: dict[str, object],
+            build: Callable[[Path], None], check: Callable[[Path], None]) -> Path:
+    """Back up, let `build` edit copies on the computer, write them to the stick, and `check` what is there then."""
+    folder = root / "PIONEER" / "rekordbox"
     label = re.sub(r"[^A-Za-z0-9]+", "", str(root))[-20:] or "usb"
     backup = backups_dir() / f"{datetime.now():%Y-%m-%d %H%M%S-%f} {label}"
     backup.mkdir(parents=True)
@@ -423,33 +453,223 @@ def _edit(root: Path, kind: str, name: str, tracks: list[Track] | None, old: str
 
     with tempfile.TemporaryDirectory(prefix="dj-library-mcp-", ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
-        for n in before:
+        for n in formats:
             shutil.copyfile(backup / n, work / n)
-        edit_copies(work, root, before, name, wanted, old)
-        if shutil.disk_usage(root).free < 4 * sum((work / n).stat().st_size for n in before):
+        build(work)
+        if shutil.disk_usage(root).free < 4 * sum((work / n).stat().st_size for n in formats):
             raise CannotWrite("The stick is almost full, so it is not safe to write to it.")
         if _hashes(folder) != start:
             raise CannotWrite("Something else changed the stick just now. Try again.")
 
-        manifest = {"stick": str(root), "kind": kind, "playlist": name, "tracks": len(tracks or []), "before": start,
-                    "after": start | {n: _sha(work / n) for n in before}}
+        manifest = {"stick": str(root), **about, "before": start,
+                    "after": start | {n: _sha(work / n) for n in formats}}
         (backup / "backup.json").write_text(json.dumps(manifest, indent=2), "utf-8")
         try:
-            for n in before:
+            for n in formats:
                 _put(work / n, folder / n)
             if _hashes(folder) != manifest["after"]:
                 raise OSError("the files on the stick are not what was written")
-            _verify(before, _read_each(folder, root), name, wanted, old)
+            check(folder)
         except Exception as e:
             _put_back(backup, folder, start)
             raise CannotWrite(f"Writing failed ({e}). The stick was put back as it was.") from e
-    return {
-        "playlist": name, "tracks": len(tracks or []), "stick": str(root),
-        "written_for": [{"export.pdb": "older players (Device Library)",
-                         "exportLibrary.db": "newer players (OneLibrary)"}[n] for n in before],
-        "checked": "Read back from the stick: this playlist is right and everything else is unchanged.",
-        "backup": str(backup),
-    }
+    return backup
+
+
+# --- songs --------------------------------------------------------------------------------------
+
+
+def _same_song(t: Track) -> tuple[int, str] | None:
+    try:
+        return os.path.getsize(t.path), t.title.casefold()
+    except OSError:
+        return None
+
+
+def on_stick(root: Path, tracks: list[Track]) -> list[Track | None]:
+    """The same files on the stick, or None for each song that is not there yet for every kind of player."""
+    formats = list(_read_each(root / "PIONEER" / "rekordbox", root).values())
+    if not formats:
+        return [None] * len(tracks)
+    everywhere = set.intersection(*({t.path.casefold() for t in lib.tracks.values()} for lib in formats))
+    known: dict[object, Track] = {}
+    for t in formats[0].tracks.values():
+        if t.path.casefold() in everywhere and (key := _same_song(t)):
+            known.setdefault(key, t)
+            known[t.path.casefold()] = t
+    return [known.get(t.path.casefold()) or known.get(_same_song(t)) for t in tracks]
+
+
+def add_songs(root: Path, tracks: list[Track], libraries: list[Library], name: str = "",
+              seconds: float = 120) -> dict[str, object]:
+    """Copy songs onto the stick with their analysis and covers, and add playlist `name` once all of them are there.
+
+    Copying stops when the time is up; calling it again with the same songs carries on. Songs the stick already has
+    are not copied again.
+    """
+    from . import usbsongs
+
+    folder = root / "PIONEER" / "rekordbox"
+    name = clean_name(name) if name else ""
+    if not 1 <= len(tracks) <= MAX_TRACKS:
+        raise CannotWrite(f"Give 1 to {MAX_TRACKS} songs.")
+    _check_ready(folder)
+    start = _hashes(folder)
+    before = _read_each(folder, root)
+    if not before:
+        raise CannotWrite("This drive has no rekordbox library yet.")
+    if name:
+        for lib in before.values():
+            if any(p.path.casefold() == name.casefold() for p in lib.playlists):
+                raise CannotWrite(f"The stick already has a playlist called '{name}'. Choose another name.")
+    gone = [t.title for t in tracks if not playable(t)]
+    if gone:
+        raise CannotWrite(f"These music files cannot be found: {', '.join(gone[:10])}.")
+    here = on_stick(root, tracks)
+    todo: dict[object, Track] = {}
+    for t, found in zip(tracks, here):
+        if found is None:
+            todo.setdefault(_same_song(t), t)
+    size = sum(os.path.getsize(t.path) for t in todo.values())
+    free = shutil.disk_usage(root).free
+    if size * 1.05 + 100e6 > free:
+        raise CannotWrite(f"These songs need {size / 1e9:.1f} GB and the stick has {free / 1e9:.1f} GB free.")
+
+    known = {t.path.casefold() for lib in before.values() for t in lib.tracks.values()}
+
+    def taken(path: str) -> bool:
+        return (root / path.lstrip("/")).exists() or str(root / path.lstrip("/")).casefold() in known
+
+    end, songs, written, today = time.monotonic() + seconds, [], [], f"{datetime.now():%Y-%m-%d}"
+    first = None
+    try:
+        for key, t in todo.items():
+            if songs and time.monotonic() > end:
+                break
+            song = usbsongs.prepare([dataclasses.replace(t)], libraries, taken)[0]
+            if first is None:
+                first = _next_art(folder)
+            art = first + sum(1 for s in songs if s.art)
+            for path, data in usbsongs.stick_files(song, art if song.art else 0):
+                _put_new(data, root / path.lstrip("/"), written)
+            songs.append(song)
+            todo[key] = song.track
+        complete = len(songs) == len(todo)
+        if not songs and not name:
+            return {"copied_now": 0, "still_to_copy": 0, "already_on_stick": len(tracks), "stick": str(root)}
+
+        full: dict[str, Library] = {}
+        wanted: dict[str, list[str]] | None = None
+        order = [found or Track("", "", t.title, path=str(root / next(
+            (s.path for s in songs if s.track is todo[_same_song(t)]), "").lstrip("/")))
+            for t, found in zip(tracks, here)] if name and complete else []
+
+        def build(work: Path) -> None:
+            nonlocal full, wanted
+            if songs:
+                usbsongs.add_records(work, songs, today)
+            full = _read_each(work, root)
+            _verify_songs(before, full, songs, root)
+            if order:
+                wanted = find_ids(full, order, name)
+                edit_copies(work, root, full, name, wanted)
+
+        def check(at: Path) -> None:
+            after = _read_each(at, root)
+            if order:
+                _verify(full, after, name, wanted)
+            else:
+                _verify_songs(before, after, songs, root)
+
+        about = {"kind": "add" if order else "songs", "playlist": name, "tracks": len(order), "songs": len(songs),
+                 "files": {str(p.relative_to(root)): p.stat().st_size for p in written}}
+        backup = _commit(root, start, list(before), about, build, check)
+    except BaseException:
+        _remove_files(root, {str(p.relative_to(root)): None for p in written})
+        raise
+    unsure = [s.track.title for s in songs if s.made_here == "unsure"]
+    ours = [s.track.title for s in songs if s.made_here]
+    out: dict[str, object] = {
+        "stick": str(root), "copied_now": len(songs), "still_to_copy": len(todo) - len(songs),
+        "already_on_stick": sum(f is not None for f in here), "written_for": _players(before),
+        "checked": "Read back from the stick: the new songs are right and everything else is unchanged.",
+        "backup": str(backup)}
+    if order:
+        out |= {"playlist": name, "tracks": len(order)}
+    if ours:
+        out["beats_not_from_rekordbox"] = {
+            "songs": len(ours), "probably_wrong_beats": unsure,
+            "meaning": "rekordbox never analysed these. They play, but Sync and Quantize can be off, above all for "
+                       "the songs listed. Analysing them in rekordbox and exporting them once fixes that."}
+    return out
+
+
+def _next_art(folder: Path) -> int:
+    from . import usbsongs
+
+    with tempfile.TemporaryDirectory(prefix="dj-library-mcp-", ignore_cleanup_errors=True) as tmp:
+        for n in FILES[::2]:
+            if (folder / n).exists():
+                shutil.copyfile(folder / n, Path(tmp) / n)
+        return usbsongs.next_art(Path(tmp))
+
+
+def _put_new(data: bytes | Path, target: Path, written: list[Path]) -> None:
+    """Write a file that is not on the stick yet, and compare what arrived."""
+    if target.exists():
+        raise CannotWrite(f"{target} is already on the stick, so it was not replaced.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fresh = target.with_name(target.name + ".new")
+    written.append(target)
+    want = hashlib.sha256()
+    try:
+        with open(fresh, "wb") as out:
+            if isinstance(data, bytes):
+                want.update(data)
+                out.write(data)
+            else:
+                with open(data, "rb") as src:
+                    while block := src.read(1 << 20):
+                        want.update(block)
+                        out.write(block)
+            out.flush()
+            os.fsync(out.fileno())
+        if _sha(fresh) != want.hexdigest():
+            raise CannotWrite("The stick did not store a file correctly. It may be worn out: try another one.")
+        os.replace(fresh, target)
+    finally:
+        fresh.unlink(missing_ok=True)
+
+
+def _remove_files(root: Path, files: dict[str, int | None]) -> None:
+    """Remove files that were added here, but not one that has changed since."""
+    base = root.resolve()
+    for name, size in files.items():
+        f = root / name
+        if base not in f.resolve().parents or f.relative_to(root).parts[0] not in ("Contents", "PIONEER"):
+            continue
+        try:
+            if f.is_file() and size in (None, f.stat().st_size):
+                f.unlink()
+            for parent in list(f.relative_to(root).parents)[:-2]:
+                (root / parent).rmdir()  # only works on an empty folder
+        except OSError:
+            pass
+
+
+def _verify_songs(before: dict[str, Library], after: dict[str, Library], songs: list, root: Path) -> None:
+    for file, old in before.items():
+        tracks, playlists, history = _view(old)
+        new = _view(after[file])
+        fresh = [t for i, t in new[0].items() if i not in tracks]
+        same = {i: t for i, t in new[0].items() if i in tracks}
+        want = [(str(root / s.path.lstrip("/")), s.track.title, s.track.artist, s.track.album, s.track.genre,
+                 s.track.key, round(s.track.bpm * 100), s.track.seconds,
+                 str(root / s.analysis_path.lstrip("/"))) for s in songs]
+        got = [(t["path"], t["title"], t["artist"], t["album"], t["genre"], t["key"], round(t["bpm"] * 100),
+                t["seconds"], t["analysis"]) for t in fresh]
+        if same != tracks or new[1:] != (playlists, history) or sorted(got) != sorted(want):
+            raise CannotWrite(f"The check of the new songs in {file} failed.")
 
 
 def _put_back(backup: Path, folder: Path, hashes: dict[str, str]) -> None:
@@ -460,15 +680,27 @@ def _put_back(backup: Path, folder: Path, hashes: dict[str, str]) -> None:
         raise OSError(f"The stick could not be put back. Copy the files from {backup} to {folder} by hand.")
 
 
-def restore(root: Path, name: str = "", force: bool = False) -> dict[str, object]:
-    """Undo the latest edit on this stick, or the latest one of playlist `name`."""
+def list_backups(root: Path) -> list[dict[str, object]]:
+    """Every backup of this stick, newest first."""
+    out = []
+    for f in sorted(backups_dir().glob("*/backup.json"), reverse=True):
+        m = json.loads(f.read_text("utf-8"))
+        if m["stick"] == str(root):
+            what = {"add": "adding", "change": "changing", "remove": "removing", "songs": "copying songs for"}
+            out.append({"backup": f.parent.name, "saved_before": f"{what[m.get('kind', 'add')]} '{m['playlist']}'"})
+    return out
+
+
+def restore(root: Path, name: str = "", force: bool = False, backup_name: str = "") -> dict[str, object]:
+    """Undo the latest edit on this stick, or the latest one of playlist `name`, or go back to one backup."""
     folder = root / "PIONEER" / "rekordbox"
     _check_ready(folder)
     now = _hashes(folder)
     found = []
     for f in sorted(backups_dir().glob("*/backup.json"), reverse=True):
         m = json.loads(f.read_text("utf-8"))
-        if m["stick"] == str(root) and (not name or m["playlist"].casefold() == name.casefold()):
+        if m["stick"] == str(root) and (not name or m["playlist"].casefold() == name.casefold()) and (
+                not backup_name or f.parent.name == backup_name):
             found.append((f.parent, m))
     # Drive letters move between sticks, so prefer the backup that belongs to exactly what is on this stick.
     match = next((x for x in found if x[1]["after"] == now), None)
@@ -485,5 +717,10 @@ def restore(root: Path, name: str = "", force: bool = False) -> dict[str, object
     if set(now) - set(manifest["before"]):
         raise CannotWrite("The stick has a library format that the backup does not have, so nothing was restored.")
     _put_back(backup, folder, manifest["before"])
-    what = {"add": "removed_playlist"}.get(manifest.get("kind", "add"), "put_back_playlist")
+    _remove_files(root, manifest.get("files", {}))
+    if manifest.get("songs") and any(m["after"] == manifest["before"] and m.get("kind") == "songs" and
+                                     m["playlist"] == manifest["playlist"] for _, m in found):
+        restore(root, manifest["playlist"])  # one long copy is saved in parts
+    what = {"add": "removed_playlist", "songs": "removed_songs_for"}.get(
+        manifest.get("kind", "add"), "put_back_playlist")
     return {"restored": str(root), what: manifest["playlist"], "from_backup": str(backup)}

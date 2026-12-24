@@ -49,13 +49,31 @@ def playable(t: Track) -> bool:
     return bool(t.path) and (without_music() or os.path.isfile(t.path))
 
 
-def _drives() -> list[tuple[str, Path]]:
+def drives() -> list[tuple[str, Path]]:
     if sys.platform == "win32":
         system = os.environ.get("SystemDrive", "C:")[0].upper()
         return [(c, Path(f"{c}:/")) for c in string.ascii_uppercase[2:] if c != system and os.path.exists(f"{c}:/")]
     bases = [Path("/Volumes")] if sys.platform == "darwin" else [Path("/media") / os.environ.get("USER", ""),
                                                                   Path("/run/media") / os.environ.get("USER", "")]
     return [(p.name.replace(":", "_"), p) for b in bases if b.is_dir() for p in sorted(b.iterdir()) if p.is_dir()]
+
+
+def stick_problem(root: Path) -> str:
+    """Why a new library should not be started on this drive, or nothing when it is fine."""
+    if sys.platform == "win32":
+        import ctypes
+
+        name = ctypes.create_unicode_buffer(64)
+        drive = f"{root.drive or root}\\"
+        kernel = ctypes.windll.kernel32
+        if kernel.GetDriveTypeW(drive) != 2:
+            return f"{drive} is not a removable drive, so no library is started on it."
+        if not kernel.GetVolumeInformationW(drive, None, 0, None, None, None, name, 64):
+            return f"{drive} cannot be read."
+        if name.value.upper() not in ("FAT32", "FAT"):
+            return (f"This stick is formatted as {name.value}. Many players only read FAT32. Formatting erases "
+                    "everything on the stick, so the user has to do that.")
+    return ""
 
 
 def detect(path: Path, name: str = "") -> list[Found]:
@@ -109,7 +127,7 @@ def discover() -> list[Found]:
         collections = [c for d in documents for c in (d / "Native Instruments").glob("Traktor*/collection.nml")]
         if collections:  # every Traktor version keeps its own; use the latest
             found += detect(max(collections, key=lambda c: c.stat().st_mtime))
-        for name, root in _drives():
+        for name, root in drives():
             found += detect(root, name)
     for n, raw in enumerate(filter(None, os.environ.get("DJ_LIBRARY_PATHS", "").split(os.pathsep)), 1):
         found += from_path(Path(raw).expanduser(), str(n))

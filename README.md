@@ -21,12 +21,12 @@ It works with Claude Code, Claude Desktop and any other app that supports the
 
 Want to do it from your phone? See the [online version](#online-version-for-phones-and-any-ai-app).
 
-**Good to know:** it works with songs you already have. New songs have to be added to the pendrive with rekordbox on a
-computer, because players need the beats and waveforms rekordbox makes. It can tell you which songs you are missing.
+**Good to know:** it works with songs you already have, on the pendrive or on the computer. It tells you which songs you
+are missing and makes a list with store links. You buy them yourself. It never buys, downloads or rips music.
 
 ## Your library is safe
 
-- **It can only add playlists to a rekordbox USB stick, and change or remove the ones it added.** Your music, tags, cues and the
+- **It can only add songs and playlists to a rekordbox USB stick, and change or remove playlists it added.** Your music, tags, cues and the
   playlists you made in rekordbox stay as they are. See [below](#putting-a-playlist-on-a-usb-stick).
 - Nothing else edits, moves or deletes music, playlists, cues or tags.
 - For reading, DJ databases are copied to a temporary folder, so the originals are not locked.
@@ -122,6 +122,10 @@ arguments. The server has to run on the computer the stick is plugged into.
 | `mix_points` | Intro, chorus and outro times from rekordbox phrase analysis |
 | `build_set` | Puts songs in order by key, tempo and energy |
 | `check_new_files` | Checks new downloads for duplicates, BPM, key and energy |
+| `make_gig_usb` | The whole job: check the stick, back up, build the set, copy missing songs, write, read back, count |
+| `copy_songs_to_usb` | Copies songs onto a stick with beats, waveforms, cues and covers |
+| `test_usb_stick` | Test mode: five songs to try on your player before a gig |
+| `restore_usb_backup` | Lists the backups of a stick and goes back to one |
 | `add_playlist_to_usb` | Puts a new playlist on a rekordbox USB stick |
 | `change_usb_playlist` | Adds or drops songs, reorders or renames a playlist made that way |
 | `remove_usb_playlist` | Removes a playlist made that way |
@@ -152,6 +156,21 @@ There is nothing to do in rekordbox.
 - You can change or remove these playlists later, just by asking. Playlists made in rekordbox are left alone.
 - If you later export to the stick from rekordbox, check that the playlist is still there.
 - Engine DJ sticks are read only. Use `export_playlist` for those.
+
+## Filling a stick
+
+Say "make my stick ready for a two hour garba night" and `make_gig_usb` does the rest. It shows a plan first. It also
+works on an empty FAT32 stick.
+
+- Songs on the stick are used first. Songs that are only on the computer are copied, or swapped for a similar song that is
+  on the stick, whichever you prefer.
+- If rekordbox has analysed a song, on the computer or another stick, its own beats, waveforms and cues are copied. The
+  result was compared with rekordbox's own export of the same 255 songs: the analysis files are identical.
+- Play counts, star ratings, colours and remixer names are not copied.
+- A song rekordbox has never seen gets a simpler analysis made here. The tempo was right for about 5 in 6 songs, and the
+  exact beat for fewer. You are told which songs these are. For Sync and Quantize you can rely on, analyse them in
+  rekordbox. See [docs/ACCURACY.md](docs/ACCURACY.md).
+- A new library on an empty stick **has not been tried on a real player yet**. Use `test_usb_stick` at home first.
 
 ## Online version, for phones and any AI app
 

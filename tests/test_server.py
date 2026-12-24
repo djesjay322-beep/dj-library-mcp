@@ -45,8 +45,8 @@ def test_tools_are_safe():
     assert len(tools) >= 16
     for t in tools:
         assert t.description
-        assert t.annotations.destructive_hint is t.name.endswith("_usb_playlist")
-        writes = t.name.startswith("export_") or t.name.endswith(("_to_usb", "_usb_playlist"))
+        assert t.annotations.destructive_hint is (t.name.endswith("_usb_playlist") or t.name == "restore_usb_backup")
+        writes = t.name.startswith("export_") or "usb" in t.name
         assert t.annotations.read_only_hint is (not writes)
 
 
