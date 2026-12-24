@@ -1,0 +1,129 @@
+"""The Android app on a virtual phone. Runs only where DJ_PHONE_APK names the app and a phone is connected."""
+
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from xml.etree import ElementTree
+
+import anyio
+import pytest
+from mcp import Client
+
+from dj_library_mcp import usbwrite
+
+APK = os.environ.get("DJ_PHONE_APK", "")
+SHOTS = Path(os.environ.get("DJ_PHONE_SHOTS", "phone-shots"))
+KEY, APP, PORT = "p" * 43, "io.github.djesjay322beep.djpendrive", 8765
+pytestmark = pytest.mark.skipif(not APK, reason="needs an Android phone")
+
+
+def adb(*args, check=True):
+    return subprocess.run(["adb", *args], capture_output=True, timeout=120, check=check).stdout
+
+
+def screen():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+    text = adb("exec-out", "cat", "/sdcard/ui.xml", check=False).decode("utf-8", "replace")
+    try:
+        return [n.attrib for n in ElementTree.fromstring(text).iter("node")]
+    except ElementTree.ParseError:
+        return []
+
+
+def see(pattern, seconds=60, tap=False):
+    end, nodes = time.time() + seconds, []
+    while time.time() < end:
+        nodes = screen()
+        for n in nodes:
+            if any(re.fullmatch(pattern, n.get(k, ""), re.I | re.S) for k in ("text", "content-desc")):
+                if tap:
+                    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n["bounds"]))
+                    if x2 <= x1 or y2 <= y1:
+                        continue
+                    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+                    time.sleep(1.5)
+                return n
+        time.sleep(1)
+    shot("problem")
+    raise AssertionError(f"not on the screen: {pattern}\n" + "\n".join(
+        sorted({n.get(k, "") for n in nodes for k in ("text", "content-desc")})))
+
+
+def shot(name):
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", check=False))
+
+
+@pytest.fixture
+def address(tmp_path):
+    env = os.environ | {"DJ_LIBRARY_KEY": KEY, "DJ_LIBRARY_DATA": str(tmp_path / "data"),
+                        "DJ_LIBRARY_URL": f"http://localhost:{PORT}"}
+    p = subprocess.Popen([sys.executable, "-m", "dj_library_mcp", "--web", "--port", str(PORT)], env=env)
+    for _ in range(60):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{PORT}/healthz", timeout=2)
+            break
+        except OSError:
+            time.sleep(0.5)
+    yield f"http://localhost:{PORT}/{KEY}/"
+    p.terminate()
+    p.wait(20)
+
+
+def assistant(address, name):
+    async def go():
+        async with Client(address + "mcp") as c:
+            async def call(tool, **args):
+                r = await c.call_tool(tool, args)
+                assert not r.is_error, r.content
+                return r.structured_content
+            source = (await call("list_libraries"))["libraries"][0]["source"]
+            found = (await call("search_tracks", bpm_min=100))["tracks"][:3]
+            await call("add_playlist_to_usb", source=source, refs=[t["ref"] for t in found], name=name)
+            return [t["title"] for t in found]
+    return anyio.run(go)
+
+
+def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path):
+    adb("install", "-r", APK)
+    adb("shell", "pm", "clear", APP)
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+    adb("shell", "rm", "-rf", "/sdcard/MYSTICK")
+    adb("shell", "mkdir", "-p", "/sdcard/MYSTICK")
+    adb("push", str(both_formats / "PIONEER"), "/sdcard/MYSTICK/")
+
+    adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "-a", "android.intent.action.SEND", "-t", "text/plain",
+        "--es", "android.intent.extra.TEXT", address + "mcp")
+    see("Paste your private DJ link")
+    shot("1-link")
+    see("Open", tap=True)
+    see("Load my songs", tap=True)
+    see("Show roots", tap=True)
+    shot("2-choose")
+    see("(sdk|android|pixel|emulator|internal).*", tap=True)
+    see("MYSTICK", tap=True)
+    see("Use this folder", tap=True)
+    see("Allow", tap=True)
+    see("Your songs are loaded")
+    shot("3-loaded")
+
+    songs = assistant(address, "From the phone")
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(2)
+    adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")  # and no question about the folder this time
+    see("Not on your pendrive yet")
+    see("Save to my pendrive", tap=True)
+    see("Ready to play")
+    shot("4-ready")
+
+    back = tmp_path / "back"
+    back.mkdir()
+    adb("pull", "/sdcard/MYSTICK/PIONEER", str(back))
+    for lib in usbwrite._read_each(back / "PIONEER" / "rekordbox", back).values():
+        mine = [p for p in lib.playlists if p.path == "From the phone"]
+        assert len(mine) == 1 and [t.title for t in lib.tracks_of(mine[0])] == songs
+        assert any("Garba Night" in p.path for p in lib.playlists)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [AGENTS.md](AGENTS.md): what an AI agent should ask, when it needs permission, and what to do on each kind of device.
+- Android app, test version: saves to the pendrive from the online page. Only tried on a virtual phone.
 - Fixed: adding a playlist to a Serato library failed on Linux and in some places on a Mac. Nothing was damaged.
 
 ## 0.5.0

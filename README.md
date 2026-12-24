@@ -13,6 +13,14 @@ plain music folders, and helps you get ready for a gig:
 It works with Claude Code, Claude Desktop and any other app that supports the
 [Model Context Protocol](https://modelcontextprotocol.io).
 
+## Paste this into your AI
+
+> Read https://github.com/djesjay322-beep/dj-library-mcp/blob/main/AGENTS.md and follow it. Ask me what I need, one question
+> at a time: my device, my DJ software, where my songs are, and the gig. Ask before you open my Google Drive, copy songs,
+> install anything or write to my pendrive. Then make my playlist.
+
+Your AI needs to be able to open web pages and use MCP. [AGENTS.md](AGENTS.md) tells it the rest.
+
 ## How it works, in short
 
 1. Plug in your rekordbox pendrive.
@@ -241,6 +249,12 @@ back onto the stick.
 - **Traktor:** right-click Playlists > Import Playlist, choose the `.m3u8`.
 - **VirtualDJ:** open the `.m3u8` from the folder list.
 - **Serato:** close Serato and copy the `.crate` into `_Serato_/Subcrates` on the drive that holds the music.
+
+## Android app (test version)
+
+The `android` folder has a small app that opens your private page and lets it save straight to the pendrive, also on phones
+where Chrome cannot. It needs the online version. After you choose the pendrive once, it remembers it. It has only been run
+on a virtual phone so far. There is no iPhone app.
 
 ## Settings
 

@@ -17,8 +17,8 @@ PyInstaller.__main__.run([
     "--copy-metadata", "mcp", "--exclude-module", "mcp.cli"])
 
 # The licences of everything that may be packed inside.
-texts = ["DJ Pendrive contains the software below. Because of mutagen (GPL 2 or later), the packed program as a whole is "
-         "under the GPL. Its source: https://github.com/djesjay322-beep/dj-library-mcp (MIT)."]
+texts = ["DJ Pendrive contains the software below. Because of mutagen (GPL 2 or later), the packed program as a whole "
+         "is under the GPL. Its source: https://github.com/djesjay322-beep/dj-library-mcp (MIT)."]
 for d in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
     kind = d.metadata.get("License-Expression") or (d.metadata.get("License") or "").split("\n")[0]
     files = [f for f in d.files or [] if f.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE"))]
