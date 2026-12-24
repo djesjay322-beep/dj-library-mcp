@@ -28,6 +28,7 @@ def _decode(path: str) -> np.ndarray:
             rate = f.samplerate
             parts = [b.mean(axis=1) for b in f.blocks(1 << 20, dtype="float32", always_2d=True)]
         y = np.concatenate(parts) if parts else np.zeros(0, np.float32)
+        del parts
     except (soundfile.LibsndfileError, OSError):
         if not shutil.which("ffmpeg"):
             raise ValueError(f"{Path(path).name} cannot be opened without ffmpeg.") from None
@@ -38,9 +39,21 @@ def _decode(path: str) -> np.ndarray:
     if len(y) < 5 * rate:
         raise ValueError(f"{Path(path).name} is too short or cannot be decoded.")
     if rate != RATE:
-        at = np.arange(0, len(y), rate / RATE)
-        y = np.interp(at, np.arange(len(y)), y).astype(np.float32)
+        y = _resample(y, rate)
     return np.concatenate([np.zeros(_delay(path) + STEP, np.float32), y])
+
+
+def _resample(y: np.ndarray, rate: int) -> np.ndarray:
+    """To 44.1 kHz, in parts, because a whole long song needs more memory than a small server has."""
+    step = rate / RATE
+    count = int(np.ceil(len(y) / step))
+    out = np.empty(count, np.float32)
+    for a in range(0, count, 1 << 20):
+        at = np.arange(a, min(a + (1 << 20), count)) * step
+        first = int(at[0])
+        near = y[first : int(at[-1]) + 2]
+        out[a : a + len(at)] = np.interp(at - first, np.arange(len(near)), near)
+    return out
 
 
 def _delay(path: str) -> int:

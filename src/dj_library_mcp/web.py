@@ -335,11 +335,15 @@ class Desk:
         """Put added songs into the library files in `work`. Returns the files that belong on the pendrive."""
         root = self.root(stick)
 
-        def key(path: str) -> str:
-            return str(root / path.lstrip("/")).replace("\\", "/").casefold()
+        def plain(path: object) -> str:
+            return str(path).replace("\\", "/").casefold()
 
-        have = {f: {key(t.path) for t in lib.tracks.values()} for f, lib in libs.items()}
-        analysis = {key(t.analysis): key(t.path) for lib in libs.values() for t in lib.tracks.values() if t.analysis}
+        def key(path: str) -> str:
+            """For a path as it is on the pendrive. Songs read from a library have the full path already."""
+            return plain(root / path.lstrip("/"))
+
+        have = {f: {plain(t.path) for t in lib.tracks.values()} for f, lib in libs.items()}
+        analysis = {plain(t.analysis): plain(t.path) for lib in libs.values() for t in lib.tracks.values() if t.analysis}
         songs, lacking = [], {f: [] for f in libs}
         for path, i in item.get("new", {}).items():
             own = key(path)
