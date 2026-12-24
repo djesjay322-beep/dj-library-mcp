@@ -234,6 +234,7 @@ public class MainActivity extends Activity {
             chooser = null;
         } else if (request == PICK) {
             Uri tree = result == RESULT_OK && data != null ? data.getData() : null;
+            Log.i("DjPendrive", "chooser closed, result=" + result + ", folder=" + (tree != null));
             if (tree == null) { answer("{\"error\":\"AbortError\"}"); return; }
             getContentResolver().takePersistableUriPermission(tree,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
@@ -242,6 +243,7 @@ public class MainActivity extends Activity {
     }
 
     private void answer(String json) {
+        Log.i("DjPendrive", json.contains("\"error\"") ? "answer " + json : "answer: a folder");
         if (web != null) web.evaluateJavascript("window.djPicked(" + json + ")", null);
     }
 
@@ -338,6 +340,7 @@ public class MainActivity extends Activity {
         public void pick(boolean contents) {
             runOnUiThread(() -> {
                 Uri known = remembered(contents);
+                Log.i("DjPendrive", "asked for " + (contents ? "Contents" : "the pendrive") + ", known=" + (known != null));
                 if (known != null) { picked(known); return; }
                 // Android can refuse the top of a drive, so ask for the folder inside it.
                 new AlertDialog.Builder(MainActivity.this)

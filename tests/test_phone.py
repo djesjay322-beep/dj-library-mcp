@@ -40,6 +40,8 @@ def touch(node):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node["bounds"]))
     if x2 <= x1 or y2 <= y1:
         return False
+    now = adb("shell", "date", "+%T", check=False).decode().strip()
+    print(now, "tap", node.get("text") or node.get("content-desc"), node["bounds"])
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
     time.sleep(1.5)
     return True
@@ -63,7 +65,8 @@ def see(pattern, seconds=90, tap=False, kind=""):
     shot(f"problem-{time.time():.0f}")
     crash = adb("logcat", "-b", "crash", "-d", "-t", "60", check=False).decode("utf-8", "replace")
     log = adb("logcat", "-b", "main,system,events", "-d", check=False).decode("utf-8", "replace").splitlines()
-    ours = [x for x in log if re.search("DjPendrive|CONSOLE|am_kill|am_proc_died|Render process|ExternalStorage", x)][-70:]
+    wanted = "DjPendrive|CONSOLE|wm_on_|am_proc_died.*(webview|djpendrive)|Render process"
+    ours = [x for x in log if re.search(wanted, x)][-90:]
     print("CRASHES\n" + crash + "\nABOUT THE APP\n" + "\n".join(ours))
     raise AssertionError(f"not on the screen: {pattern}\n" + "\n".join(
         sorted({n.get(k, "") for n in nodes for k in ("text", "content-desc")})))
@@ -181,8 +184,9 @@ def test_from_the_app_to_the_pendrive(both_formats, address, tmp_path, place):
     adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")  # and no question about the folder this time
     see("Not on your pendrive yet")
     see("Save to my pendrive", tap=True)
+    shot(f"{place}-4-pressed")
     see("Ready to play")
-    shot(f"{place}-4-ready")
+    shot(f"{place}-5-ready")
 
     back = tmp_path / "back"
     back.mkdir()
