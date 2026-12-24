@@ -9,7 +9,7 @@ description = "MCP server for DJ libraries: rekordbox, Serato, Traktor, Engine D
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords = ["dj", "mcp", "rekordbox", "serato", "traktor", "engine-dj", "virtualdj", "harmonic-mixing", "bollywood"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -43,7 +43,7 @@ include = ["/src", "/tests", "/docs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "BLE", "S"]

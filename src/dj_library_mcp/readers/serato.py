@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import struct
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..model import Library, Playlist, Track, to_float, to_int
@@ -33,7 +33,7 @@ def _seconds(text: str) -> int:
 def _date(raw: bytes) -> str:
     if len(raw) != 4 or not any(raw):
         return ""
-    return datetime.fromtimestamp(struct.unpack(">I", raw)[0], timezone.utc).strftime("%Y-%m-%d")
+    return datetime.fromtimestamp(struct.unpack(">I", raw)[0], UTC).strftime("%Y-%m-%d")
 
 
 def _drive_root(folder: Path) -> Path:

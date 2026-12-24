@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from defusedxml import ElementTree
@@ -36,7 +36,7 @@ def read(folder: Path, source: str) -> Library:
             tags.get("Genre", ""), _bpm(scan.get("Bpm") or tags.get("Bpm")), scan.get("Key") or tags.get("Key", ""),
             to_int(infos.get("SongLength")), to_int(tags.get("Year")), to_int(infos.get("PlayCount")),
             song.findtext("Comment") or "", path,
-            datetime.fromtimestamp(first, timezone.utc).strftime("%Y-%m-%d") if first else "")
+            datetime.fromtimestamp(first, UTC).strftime("%Y-%m-%d") if first else "")
 
     def add(name: str, paths: list[str]) -> None:
         for p in paths:

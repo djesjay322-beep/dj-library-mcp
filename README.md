@@ -43,7 +43,7 @@ their contents are not listed.
 
 ## Install
 
-You need [Python 3.10 or newer](https://www.python.org/downloads/). [ffmpeg](https://ffmpeg.org/download.html) is
+You need [Python 3.11 or newer](https://www.python.org/downloads/). [ffmpeg](https://ffmpeg.org/download.html) is
 optional: it is needed to measure m4a and aac files.
 
 **Windows** (PowerShell)

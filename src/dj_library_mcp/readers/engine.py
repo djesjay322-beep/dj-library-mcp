@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..model import Library, Playlist, Track, to_int
@@ -37,7 +37,7 @@ def read(library: Path, source: str) -> Library:
             "SELECT id, path, filename, title, artist, album, genre, bpm, bpmAnalyzed, key, length, year, comment, "
             "dateAdded FROM Track")
         for i, path, name, title, artist, album, genre, bpm, analysed, key, secs, year, comment, added in rows:
-            when = datetime.fromtimestamp(added, timezone.utc).strftime("%Y-%m-%d") if to_int(added) > 0 else ""
+            when = datetime.fromtimestamp(added, UTC).strftime("%Y-%m-%d") if to_int(added) > 0 else ""
             lib.tracks[str(i)] = Track(
                 source, str(i), title or Path(name or path or "").stem, artist or "", album or "", genre or "",
                 round(float(analysed or bpm or 0), 2), _camelot(key), to_int(secs), to_int(year), 0, comment or "",
