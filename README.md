@@ -258,8 +258,12 @@ back onto the stick.
 ## Android app (test version)
 
 The `android` folder has a small app that opens your private page and lets it save straight to the pendrive, also on phones
-where Chrome cannot. It needs the online version. After you choose the pendrive once, it remembers it. It has only been run
-on a virtual phone so far. There is no iPhone app.
+where Chrome cannot. It needs the online version. After you choose the pendrive once, it remembers it. It can also fill an
+empty pendrive with your own songs. It has only been run on a virtual phone so far, so try it with a spare pendrive first.
+There is no iPhone app.
+
+Download `DJ-Pendrive.apk` from the [releases](https://github.com/djesjay322-beep/dj-library-mcp/releases). To move to a newer
+test version, uninstall the old one first.
 
 ## Settings
 

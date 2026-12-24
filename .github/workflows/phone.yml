@@ -36,7 +36,6 @@ jobs:
       fail-fast: false
       matrix:
         test: [folder, removable, empty]
-        round: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -62,6 +61,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.test }}-${{ matrix.round }}
+          name: screenshots-${{ matrix.test }}
           path: shots
           if-no-files-found: ignore

@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - **Fill an empty pendrive from an Android phone**, without a computer: choose your songs on the page, from the phone or Google
   Drive, ask your AI for a playlist, and save. Only tried on a virtual phone so far.
 - [AGENTS.md](AGENTS.md): what an AI agent should ask, when it needs permission, and what to do on each kind of device.
 - Android app, test version: saves playlists and songs to the pendrive from the online page. Only tried on a virtual phone.
+- Fixed: the online page could wipe an error message before anyone saw it.
 - Fixed: adding a playlist to a Serato library failed on Linux and in some places on a Mac. Nothing was damaged.
 
 ## 0.5.0
